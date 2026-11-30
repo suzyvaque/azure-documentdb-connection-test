@@ -1,0 +1,7 @@
+# Real values live only in these git-ignored files (public repo)
+*.env
+appsettings.*.local.json
+infra/parameters.local.json
+results/raw/
+bin/
+obj/
