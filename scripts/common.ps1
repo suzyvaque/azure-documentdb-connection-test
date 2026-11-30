@@ -57,7 +57,11 @@ function Write-OpsLog {
 function Invoke-Az {
     <# Runs az with JSON output; throws with stderr on failure. #>
     param([Parameter(Mandatory)][string[]]$Arguments, [switch]$AllowFail)
-    $out = & az @Arguments --only-show-errors -o json 2>&1
+    # PS 5.1: with EAP=Stop, '2>&1' on a native command turns stderr into a terminating error.
+    $eap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { $out = & az @Arguments --only-show-errors -o json 2>&1 }
+    finally { $ErrorActionPreference = $eap }
     $ok = ($LASTEXITCODE -eq 0)
     $text = ($out | ForEach-Object { "$_" }) -join "`n"
     if (-not $ok) {

@@ -92,9 +92,16 @@ foreach ($fam in @(@{ n = 'standardDSv5Family'; need = $need }, @{ n = 'cores'; 
     if ($free -lt $fam.need) { Write-OpsLog -Level FAIL -Message "vCPU quota $($fam.n): need $($fam.need), free $free (limit $($u.limit))."; $failed = $true }
     else { Write-OpsLog -Message "vCPU quota $($fam.n): need $($fam.need), free $free. OK" }
 }
-foreach ($size in @($p.probeVmSize, $p.loadVmSize, 'Standard_D4s_v5', 'Standard_D16s_v5' | Where-Object { $_ } | Select-Object -Unique)) {
-    $sku = @(Invoke-Az @('vm', 'list-skus', '-l', $loc, '--size', $size, '--resource-type', 'virtualMachines', '--query', "[?name=='$size']"))
-    if ($sku.Count -eq 0 -or @($sku[0].restrictions).Count -gt 0) { Write-OpsLog -Level FAIL -Message "VM size $size is not available (or restricted) in $loc."; $failed = $true }
+$wantSizes = @($p.probeVmSize, $p.loadVmSize | Where-Object { $_ })
+if (-not $wantSizes) { $wantSizes = @('Standard_D4s_v5', 'Standard_D16s_v5') }
+$skuResp = Invoke-Az @('rest', '--method', 'get', '--url', "https://management.azure.com/subscriptions/$sub/providers/Microsoft.Compute/skus?api-version=2021-07-01&`$filter=location eq '$loc'")
+$skus = @($skuResp.value | Where-Object { $_.resourceType -eq 'virtualMachines' })
+foreach ($size in ($wantSizes | Select-Object -Unique)) {
+    $sku = $skus | Where-Object { $_.name -eq $size } | Select-Object -First 1
+    # Zone-only restrictions do not block a non-zonal VM; Location restrictions do.
+    $blocking = @($sku.restrictions | Where-Object { $_.type -eq 'Location' })
+    if (-not $sku) { Write-OpsLog -Level FAIL -Message "VM size $size is not offered to this subscription in $loc ($($skus.Count) sizes listed)."; $failed = $true }
+    elseif ($blocking) { Write-OpsLog -Level FAIL -Message "VM size $size is restricted for this subscription in $loc ($($blocking[0].reasonCode)). Request region/SKU access via a support ticket or choose another region."; $failed = $true }
     else { Write-OpsLog -Message "VM size $size available in $loc. OK" }
 }
 
