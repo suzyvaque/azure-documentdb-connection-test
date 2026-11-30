@@ -7,7 +7,7 @@
 .EXAMPLE
     ./scripts/pause.ps1 -WhatIf     # print the plan only
     ./scripts/pause.ps1
-    ./scripts/pause.ps1 -Force      # even if L:\repro-logs\RUNNING exists on a VM
+    ./scripts/pause.ps1 -Force      # even if a L:\repro-logs\RUNNING-* marker exists on a VM
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -27,9 +27,9 @@ $running = @($vms | Where-Object { $_.powerState -eq 'VM running' })
 $cluster = Get-ReproCluster -Cfg $cfg
 Write-OpsLog -Message ("Pause requested. Cluster {0}: tier {1}, HA {2}, shards {3}, storage {4} GB. VMs: {5} ({6} running)." -f $cluster.Name, $cluster.Tier, $cluster.HaMode, $cluster.ShardCount, $cluster.StorageGb, $vms.Count, $running.Count)
 
-# 1. Refuse while a test is running
+# 1. Refuse while a test is running (each test process writes L:\repro-logs\RUNNING-{runId})
 if ($running.Count -gt 0) {
-    $r = Invoke-VmScriptParallel -Cfg $cfg -VmNames $running.name -Script "if (Test-Path 'L:\repro-logs\RUNNING') { 'RUNNING' } else { 'IDLE' }"
+    $r = Invoke-VmScriptParallel -Cfg $cfg -VmNames $running.name -Script "if (Get-ChildItem 'L:\repro-logs' -Filter 'RUNNING*' -File -ErrorAction SilentlyContinue) { 'RUNNING' } else { 'IDLE' }"
     $busy = @($r.Keys | Where-Object { "$($r[$_])" -match 'RUNNING' })
     $unknown = @($r.Keys | Where-Object { "$($r[$_])" -match 'RUNCOMMAND-ERROR' })
     if ($unknown) { Write-OpsLog -Level WARN -Message "Could not check RUNNING marker on: $($unknown -join ', ')." }
@@ -55,7 +55,7 @@ else {
     if ($PSCmdlet.ShouldProcess($script:StateFile, 'Save original cluster config and VM list')) {
         New-Item -ItemType Directory -Force (Split-Path $script:StateFile) | Out-Null
         $state | ConvertTo-Json -Depth 5 | Set-Content -Encoding UTF8 $script:StateFile
-        Write-OpsLog -Message 'Saved pause state to .state/pause-state.local.json.'
+        Write-OpsLog -Message "Saved pause state to .state/$(Split-Path -Leaf $script:StateFile)."
     }
 }
 

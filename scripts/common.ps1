@@ -70,10 +70,18 @@ function Invoke-Az {
     # PS 5.1: with EAP=Stop, '2>&1' on a native command turns stderr into a terminating error.
     $eap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
-    try { $out = & az @Arguments --only-show-errors -o json 2>&1 }
+    $transient = 'Connection aborted|ConnectionResetError|ConnectionError|timed out|Read timed out|TooManyRequests|ServiceUnavailable|GatewayTimeout|InternalServerError|\(429\)|\(50[234]\)'
+    try {
+        for ($attempt = 1; ; $attempt++) {
+            $out = & az @Arguments --only-show-errors -o json 2>&1
+            $ok = ($LASTEXITCODE -eq 0)
+            $text = ($out | ForEach-Object { "$_" }) -join "`n"
+            if ($ok -or $attempt -ge 4 -or $text -notmatch $transient) { break }
+            Write-Host ("Transient az error (attempt {0}/4); retrying in {1}s." -f $attempt, (10 * $attempt)) -ForegroundColor DarkYellow
+            Start-Sleep -Seconds (10 * $attempt)
+        }
+    }
     finally { $ErrorActionPreference = $eap }
-    $ok = ($LASTEXITCODE -eq 0)
-    $text = ($out | ForEach-Object { "$_" }) -join "`n"
     if (-not $ok) {
         if ($AllowFail) { return [pscustomobject]@{ Failed = $true; Error = $text } }
         throw "az $($Arguments[0..1] -join ' ') failed: $text"
@@ -108,9 +116,24 @@ function Get-ReproCluster {
     }
 }
 
+function Wait-ReproClusterIdle {
+    <# Waits until no operation is in progress on the cluster. Returns the cluster or throws on timeout. #>
+    param([hashtable]$Cfg, [int]$TimeoutMin = 120)
+    $deadline = (Get-Date).AddMinutes($TimeoutMin)
+    $c = Get-ReproCluster -Cfg $Cfg
+    while ($c.ProvisioningState -notin 'Succeeded', 'Failed', 'Canceled') {
+        if ((Get-Date) -gt $deadline) { throw "Cluster still '$($c.ProvisioningState)' after $TimeoutMin min." }
+        Write-Host "Cluster is '$($c.ProvisioningState)'; waiting for the current operation to finish." -ForegroundColor DarkGray
+        Start-Sleep -Seconds 30
+        $c = Get-ReproCluster -Cfg $Cfg
+    }
+    return $c
+}
+
 function Update-ReproCluster {
-    <# PATCH the cluster and wait for Succeeded. Returns $null on success or the error text. #>
+    <# Waits for idle, PATCHes the cluster and waits for Succeeded. Returns $null on success or the error text. #>
     param([hashtable]$Cfg, [string]$ClusterId, [hashtable]$Properties, [int]$TimeoutMin = 120)
+    [void](Wait-ReproClusterIdle -Cfg $Cfg -TimeoutMin $TimeoutMin)
     $body = @{ properties = $Properties } | ConvertTo-Json -Depth 5 -Compress
     $tmp = [IO.Path]::GetTempFileName()
     try {
