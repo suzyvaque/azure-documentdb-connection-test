@@ -78,6 +78,7 @@ $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine')
 foreach ($k in 'REPRO_KV_NAME', 'REPRO_VM_ROLE', 'REPRO_LOG_ROOT') { Set-Item "env:$k" ([Environment]::GetEnvironmentVariable($k, 'Machine')) }
 if (-not (Test-Path 'C:\repro\src\Repro.Probe\Repro.Probe.csproj')) { 'SKIP: Repro.Probe is not in C:\repro yet.'; exit 0 }
 Set-Location C:\repro
+git pull --ff-only origin test 2>&1 | Select-Object -Last 1
 dotnet run -c Release --project src\Repro.Probe -- t0 --once --profile bp 2>&1 | Select-Object -Last 12
 '@
     $out = Invoke-VmScript -Cfg $cfg -VmName 'vm-probe' -Script $s
