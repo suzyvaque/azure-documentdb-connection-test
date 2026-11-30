@@ -9,3 +9,4 @@ obj/
 # Local-only scan denylist and pause/resume state
 .scan-denylist.local
 .state/
+infra/parameters.*.local.json

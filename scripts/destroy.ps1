@@ -42,7 +42,7 @@ if ($LASTEXITCODE -ne 0) { throw 'az group delete failed.' }
 Write-OpsLog -Level RESULT -Message ("Resource group deleted in {0:hh\:mm\:ss}." -f ((Get-Date) - $start))
 
 if (Test-Path $script:StateFile) {
-    Rename-Item $script:StateFile ("pause-state.destroyed-{0}.local.json" -f (Get-Date -Format 'yyyyMMdd-HHmm'))
+    Rename-Item $script:StateFile ("pause-state{0}.destroyed-{1}.local.json" -f $script:Cfx, (Get-Date -Format 'yyyyMMdd-HHmm'))
 }
 
 if ($PurgeKeyVault) {

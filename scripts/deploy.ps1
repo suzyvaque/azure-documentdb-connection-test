@@ -9,7 +9,8 @@
     ./scripts/deploy.ps1 -DashboardsOnly  # re-import Grafana dashboards only
 
 .NOTES
-    Real values come from git-ignored repro.env and infra/parameters.local.json.
+    Real values come from the git-ignored env/parameter files of the selected config
+    ($env:REPRO_CONFIG, e.g. 'wus2' -> repro.wus2.env + infra/parameters.wus2.local.json).
     Refuses to run while the cluster is paused (.state/pause-state.local.json exists): re-applying
     main.bicep would scale the cluster back up. Use scripts/add-load-vm.ps1 to add VMs.
 #>
@@ -25,8 +26,8 @@ $cfg = Import-ReproEnv
 Set-ReproContext -Cfg $cfg
 $rg = $cfg.REPRO_RESOURCE_GROUP
 $loc = $cfg.REPRO_LOCATION
-$paramFile = Join-Path $script:RepoRoot 'infra\parameters.local.json'
-if (-not (Test-Path $paramFile)) { throw 'infra/parameters.local.json not found. Copy infra/parameters.example.json and fill it in.' }
+$paramFile = $script:ParamFile
+if (-not (Test-Path $paramFile)) { throw "$(Split-Path -Leaf $paramFile) not found. Copy infra/parameters.example.json and fill it in." }
 $template = Join-Path $script:RepoRoot 'infra\main.bicep'
 $sub = $cfg.REPRO_SUBSCRIPTION_ID
 
@@ -64,6 +65,9 @@ if (Test-Path $script:StateFile) {
 }
 
 $p = Get-ReproParameters
+foreach ($pair in @(@('location', $loc), @('resourceGroupName', $rg))) {
+    if ($p[$pair[0]] -and $p[$pair[0]] -ne $pair[1]) { throw "Mismatch: $($pair[0]) is '$($p[$pair[0]])' in $(Split-Path -Leaf $paramFile) but '$($pair[1])' in $(Split-Path -Leaf $script:EnvFile)." }
+}
 $loadCount = if ($null -ne $p.loadVmCount) { [int]$p.loadVmCount } else { 2 }
 $tier = if ($p.docdbTier) { $p.docdbTier } else { 'M80' }
 $shards = if ($p.docdbShardCount) { [int]$p.docdbShardCount } else { 2 }

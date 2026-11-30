@@ -87,7 +87,7 @@ dotnet run -c Release --project src\Repro.Probe -- t0 --once --profile bp 2>&1 |
 
 # 4. Mark state as resumed (renamed, not deleted)
 if ((Test-Path $script:StateFile) -and $PSCmdlet.ShouldProcess($script:StateFile, 'Mark pause state as resumed')) {
-    Rename-Item $script:StateFile ("pause-state.resumed-{0}.local.json" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    Rename-Item $script:StateFile ("pause-state{0}.resumed-{1}.local.json" -f $script:Cfx, (Get-Date -Format 'yyyyMMdd-HHmmss'))
 }
 
 $c = Get-ReproCluster -Cfg $cfg

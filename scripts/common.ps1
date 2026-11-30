@@ -9,13 +9,22 @@ $script:RepoRoot = Split-Path -Parent $PSScriptRoot
 $script:Kst = [TimeZoneInfo]::FindSystemTimeZoneById('Korea Standard Time')
 $script:DocDbApi = '2026-09-01'
 $script:PurposeTag = 'conn-timeout-repro'
-$script:StateFile = Join-Path $script:RepoRoot '.state\pause-state.local.json'
+# Named lab config: $env:REPRO_CONFIG='wus2' -> repro.wus2.env, infra/parameters.wus2.local.json,
+# .state/pause-state.wus2.local.json. Unset -> repro.env / parameters.local.json.
+$script:ConfigName = $env:REPRO_CONFIG
+$script:Cfx = if ($script:ConfigName) { ".$($script:ConfigName)" } else { '' }
+$script:EnvFile = Join-Path $script:RepoRoot "repro$($script:Cfx).env"
+$script:ParamFile = Join-Path $script:RepoRoot "infra\parameters$($script:Cfx).local.json"
+$script:StateFile = Join-Path $script:RepoRoot ".state\pause-state$($script:Cfx).local.json"
 $script:OpsLines = New-Object System.Collections.Generic.List[string]
 
 function Import-ReproEnv {
-    <# Reads git-ignored repro.env (KEY=VALUE). See repro.env.example. #>
-    $path = Join-Path $script:RepoRoot 'repro.env'
-    if (-not (Test-Path $path)) { throw "repro.env not found. Copy repro.env.example to repro.env and fill it in." }
+    <# Reads the git-ignored env file (KEY=VALUE) of the selected config. See repro.env.example. #>
+    $path = $script:EnvFile
+    if (-not (Test-Path $path)) {
+        $have = @(Get-ChildItem $script:RepoRoot -Filter 'repro*.env' | ForEach-Object { $_.Name })
+        throw ("{0} not found (REPRO_CONFIG='{1}'). Available: {2}. Copy repro.env.example to create one." -f (Split-Path -Leaf $path), $script:ConfigName, ($have -join ', '))
+    }
     $cfg = @{}
     foreach ($line in Get-Content -Encoding UTF8 $path) {
         $t = $line.Trim()
@@ -24,8 +33,9 @@ function Import-ReproEnv {
         $cfg[$k.Trim()] = $v.Trim()
     }
     foreach ($req in 'REPRO_TENANT_ID', 'REPRO_SUBSCRIPTION_ID', 'REPRO_RESOURCE_GROUP', 'REPRO_LOCATION') {
-        if (-not $cfg[$req]) { throw "repro.env: $req is empty." }
+        if (-not $cfg[$req]) { throw "$(Split-Path -Leaf $path): $req is empty." }
     }
+    Write-Host ("Lab config: {0} -> {1} in {2}" -f $(if ($script:ConfigName) { $script:ConfigName } else { '(default)' }), $cfg.REPRO_RESOURCE_GROUP, $cfg.REPRO_LOCATION) -ForegroundColor Cyan
     return $cfg
 }
 
@@ -182,14 +192,14 @@ if (Test-Path 'L:\') {
 }
 
 function Get-ReproParameters {
-    <# Reads infra/parameters.local.json (git-ignored, NON-secret real values only) into a hashtable. #>
-    $path = Join-Path $script:RepoRoot 'infra\parameters.local.json'
-    if (-not (Test-Path $path)) { throw 'infra/parameters.local.json not found. Copy infra/parameters.example.json and fill it in.' }
+    <# Reads the selected config's infra/parameters*.local.json (git-ignored, NON-secret values only) into a hashtable. #>
+    $path = $script:ParamFile
+    if (-not (Test-Path $path)) { throw "$(Split-Path -Leaf $script:ParamFile) not found. Copy infra/parameters.example.json and fill it in." }
     $p = (Get-Content -Raw -Encoding UTF8 $path | ConvertFrom-Json).parameters
     $h = @{}
     foreach ($prop in $p.PSObject.Properties) { $h[$prop.Name] = $prop.Value.value }
     foreach ($bad in 'docdbAdminPassword', 'vmAdminPassword') {
-        if ($h.ContainsKey($bad)) { throw "Remove $bad from infra/parameters.local.json: the repo folder is synced to OneDrive. Passwords live DPAPI-encrypted in %LOCALAPPDATA%\docdb-repro." }
+        if ($h.ContainsKey($bad)) { throw "Remove $bad from $(Split-Path -Leaf $script:ParamFile): the repo folder is synced to OneDrive. Passwords live DPAPI-encrypted in %LOCALAPPDATA%\docdb-repro." }
     }
     return $h
 }
@@ -224,8 +234,8 @@ function Get-ReproSecrets {
 }
 
 function New-ReproParamFile {
-    <# parameters.local.json + DPAPI secrets -> temp file under %TEMP% (not OneDrive). Caller must delete it. #>
-    $src = Get-Content -Raw -Encoding UTF8 (Join-Path $script:RepoRoot 'infra\parameters.local.json') | ConvertFrom-Json
+    <# parameters*.local.json + DPAPI secrets -> temp file under %TEMP% (not OneDrive). Caller must delete it. #>
+    $src = Get-Content -Raw -Encoding UTF8 $script:ParamFile | ConvertFrom-Json
     $sec = Get-ReproSecrets
     foreach ($k in $sec.Keys) { $src.parameters | Add-Member -Force -NotePropertyName $k -NotePropertyValue ([pscustomobject]@{ value = $sec[$k] }) }
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ("repro-params-{0}.json" -f [guid]::NewGuid().ToString('N'))
