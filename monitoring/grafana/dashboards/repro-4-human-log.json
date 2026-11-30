@@ -1,0 +1,296 @@
+{
+    "uid":  "repro-human",
+    "title":  "Repro 4 - Human log",
+    "tags":  [
+                 "conn-timeout-repro"
+             ],
+    "timezone":  "browser",
+    "schemaVersion":  39,
+    "version":  1,
+    "editable":  true,
+    "refresh":  "1m",
+    "time":  {
+                 "from":  "now-6h",
+                 "to":  "now"
+             },
+    "graphTooltip":  1,
+    "templating":  {
+                       "list":  [
+                                    {
+                                        "name":  "ds",
+                                        "label":  "Data source",
+                                        "type":  "datasource",
+                                        "query":  "grafana-azure-monitor-datasource",
+                                        "current":  {
+
+                                                    },
+                                        "options":  [
+
+                                                    ]
+                                    },
+                                    {
+                                        "name":  "test",
+                                        "label":  "Test",
+                                        "type":  "custom",
+                                        "multi":  true,
+                                        "includeAll":  true,
+                                        "query":  "T0,T0CTRL,T1,T2,T3,T4,AGING,OPS,SETUP",
+                                        "current":  {
+                                                        "text":  "All",
+                                                        "value":  "$__all"
+                                                    },
+                                        "options":  [
+                                                        {
+                                                            "text":  "T0",
+                                                            "value":  "T0",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "T0CTRL",
+                                                            "value":  "T0CTRL",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "T1",
+                                                            "value":  "T1",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "T2",
+                                                            "value":  "T2",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "T3",
+                                                            "value":  "T3",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "T4",
+                                                            "value":  "T4",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "AGING",
+                                                            "value":  "AGING",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "OPS",
+                                                            "value":  "OPS",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "SETUP",
+                                                            "value":  "SETUP",
+                                                            "selected":  false
+                                                        }
+                                                    ]
+                                    },
+                                    {
+                                        "name":  "runId",
+                                        "label":  "Run",
+                                        "type":  "query",
+                                        "datasource":  {
+                                                           "type":  "grafana-azure-monitor-datasource",
+                                                           "uid":  "${ds}"
+                                                       },
+                                        "refresh":  2,
+                                        "multi":  true,
+                                        "includeAll":  true,
+                                        "sort":  2,
+                                        "query":  {
+                                                      "refId":  "A",
+                                                      "queryType":  "Azure Log Analytics",
+                                                      "azureLogAnalytics":  {
+                                                                                "query":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) | where test in (${test:singlequote}) | distinct runId | order by runId desc",
+                                                                                "resources":  [
+                                                                                                  "<workspaceResourceId>"
+                                                                                              ]
+                                                                            }
+                                                  },
+                                        "definition":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) | where test in (${test:singlequote}) | distinct runId | order by runId desc",
+                                        "current":  {
+
+                                                    },
+                                        "options":  [
+
+                                                    ]
+                                    },
+                                    {
+                                        "name":  "vm",
+                                        "label":  "VM",
+                                        "type":  "query",
+                                        "datasource":  {
+                                                           "type":  "grafana-azure-monitor-datasource",
+                                                           "uid":  "${ds}"
+                                                       },
+                                        "refresh":  2,
+                                        "multi":  true,
+                                        "includeAll":  true,
+                                        "sort":  2,
+                                        "query":  {
+                                                      "refId":  "A",
+                                                      "queryType":  "Azure Log Analytics",
+                                                      "azureLogAnalytics":  {
+                                                                                "query":  "union (ReproEvents_CL | distinct Computer = vm), (Perf | where $__timeFilter(TimeGenerated) | distinct Computer = tolower(Computer)) | distinct Computer | order by Computer asc",
+                                                                                "resources":  [
+                                                                                                  "<workspaceResourceId>"
+                                                                                              ]
+                                                                            }
+                                                  },
+                                        "definition":  "union (ReproEvents_CL | distinct Computer = vm), (Perf | where $__timeFilter(TimeGenerated) | distinct Computer = tolower(Computer)) | distinct Computer | order by Computer asc",
+                                        "current":  {
+
+                                                    },
+                                        "options":  [
+
+                                                    ]
+                                    },
+                                    {
+                                        "name":  "level",
+                                        "label":  "Level",
+                                        "type":  "custom",
+                                        "multi":  true,
+                                        "includeAll":  true,
+                                        "query":  "INFO,WARN,FAIL,RESULT",
+                                        "current":  {
+                                                        "text":  "All",
+                                                        "value":  "$__all"
+                                                    },
+                                        "options":  [
+                                                        {
+                                                            "text":  "INFO",
+                                                            "value":  "INFO",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "WARN",
+                                                            "value":  "WARN",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "FAIL",
+                                                            "value":  "FAIL",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "RESULT",
+                                                            "value":  "RESULT",
+                                                            "selected":  false
+                                                        }
+                                                    ]
+                                    }
+                                ]
+                   },
+    "annotations":  {
+                        "list":  [
+
+                                 ]
+                    },
+    "panels":  [
+                   {
+                       "id":  1,
+                       "type":  "timeseries",
+                       "title":  "Lines by level",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  0,
+                                       "w":  24,
+                                       "h":  6
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Log Analytics",
+                                           "azureLogAnalytics":  {
+                                                                     "query":  "ReproHuman_CL | where $__timeFilter(TimeGenerated) and Test in (${test:singlequote}) and RunId in (${runId:singlequote}) and Level in (${level:singlequote}) | summarize lines = count() by bin(TimeGenerated, 5m), Level | order by TimeGenerated asc",
+                                                                     "resources":  [
+                                                                                       "<workspaceResourceId>"
+                                                                                   ],
+                                                                     "resultFormat":  "time_series",
+                                                                     "dashboardTime":  true,
+                                                                     "timeColumn":  "TimeGenerated"
+                                                                 }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "table",
+                                                      "placement":  "bottom",
+                                                      "calcs":  [
+                                                                    "mean",
+                                                                    "max"
+                                                                ]
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  2,
+                       "type":  "table",
+                       "title":  "Human log (newest first)",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  6,
+                                       "w":  24,
+                                       "h":  20
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Log Analytics",
+                                           "azureLogAnalytics":  {
+                                                                     "query":  "ReproHuman_CL | where $__timeFilter(TimeGenerated) and Test in (${test:singlequote}) and RunId in (${runId:singlequote}) and Level in (${level:singlequote}) | project TimeGenerated, Level, Test, Vm, RunId, Line = RawData | order by TimeGenerated desc | take 5000",
+                                                                     "resources":  [
+                                                                                       "<workspaceResourceId>"
+                                                                                   ],
+                                                                     "resultFormat":  "table",
+                                                                     "dashboardTime":  true,
+                                                                     "timeColumn":  "TimeGenerated"
+                                                                 }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  ""
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "showHeader":  true,
+                                       "cellHeight":  "sm"
+                                   }
+                   }
+               ]
+}

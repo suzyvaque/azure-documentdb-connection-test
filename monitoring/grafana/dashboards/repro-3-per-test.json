@@ -1,0 +1,758 @@
+{
+    "uid":  "repro-tests",
+    "title":  "Repro 3 - Per-test views (T1-T4)",
+    "tags":  [
+                 "conn-timeout-repro"
+             ],
+    "timezone":  "browser",
+    "schemaVersion":  39,
+    "version":  1,
+    "editable":  true,
+    "refresh":  "1m",
+    "time":  {
+                 "from":  "now-6h",
+                 "to":  "now"
+             },
+    "graphTooltip":  1,
+    "templating":  {
+                       "list":  [
+                                    {
+                                        "name":  "ds",
+                                        "label":  "Data source",
+                                        "type":  "datasource",
+                                        "query":  "grafana-azure-monitor-datasource",
+                                        "current":  {
+
+                                                    },
+                                        "options":  [
+
+                                                    ]
+                                    },
+                                    {
+                                        "name":  "test",
+                                        "label":  "Test",
+                                        "type":  "custom",
+                                        "multi":  true,
+                                        "includeAll":  true,
+                                        "query":  "T0,T0CTRL,T1,T2,T3,T4,AGING,OPS,SETUP",
+                                        "current":  {
+                                                        "text":  "All",
+                                                        "value":  "$__all"
+                                                    },
+                                        "options":  [
+                                                        {
+                                                            "text":  "T0",
+                                                            "value":  "T0",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "T0CTRL",
+                                                            "value":  "T0CTRL",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "T1",
+                                                            "value":  "T1",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "T2",
+                                                            "value":  "T2",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "T3",
+                                                            "value":  "T3",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "T4",
+                                                            "value":  "T4",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "AGING",
+                                                            "value":  "AGING",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "OPS",
+                                                            "value":  "OPS",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "SETUP",
+                                                            "value":  "SETUP",
+                                                            "selected":  false
+                                                        }
+                                                    ]
+                                    },
+                                    {
+                                        "name":  "runId",
+                                        "label":  "Run",
+                                        "type":  "query",
+                                        "datasource":  {
+                                                           "type":  "grafana-azure-monitor-datasource",
+                                                           "uid":  "${ds}"
+                                                       },
+                                        "refresh":  2,
+                                        "multi":  true,
+                                        "includeAll":  true,
+                                        "sort":  2,
+                                        "query":  {
+                                                      "refId":  "A",
+                                                      "queryType":  "Azure Log Analytics",
+                                                      "azureLogAnalytics":  {
+                                                                                "query":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) | where test in (${test:singlequote}) | distinct runId | order by runId desc",
+                                                                                "resources":  [
+                                                                                                  "<workspaceResourceId>"
+                                                                                              ]
+                                                                            }
+                                                  },
+                                        "definition":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) | where test in (${test:singlequote}) | distinct runId | order by runId desc",
+                                        "current":  {
+
+                                                    },
+                                        "options":  [
+
+                                                    ]
+                                    },
+                                    {
+                                        "name":  "vm",
+                                        "label":  "VM",
+                                        "type":  "query",
+                                        "datasource":  {
+                                                           "type":  "grafana-azure-monitor-datasource",
+                                                           "uid":  "${ds}"
+                                                       },
+                                        "refresh":  2,
+                                        "multi":  true,
+                                        "includeAll":  true,
+                                        "sort":  2,
+                                        "query":  {
+                                                      "refId":  "A",
+                                                      "queryType":  "Azure Log Analytics",
+                                                      "azureLogAnalytics":  {
+                                                                                "query":  "union (ReproEvents_CL | distinct Computer = vm), (Perf | where $__timeFilter(TimeGenerated) | distinct Computer = tolower(Computer)) | distinct Computer | order by Computer asc",
+                                                                                "resources":  [
+                                                                                                  "<workspaceResourceId>"
+                                                                                              ]
+                                                                            }
+                                                  },
+                                        "definition":  "union (ReproEvents_CL | distinct Computer = vm), (Perf | where $__timeFilter(TimeGenerated) | distinct Computer = tolower(Computer)) | distinct Computer | order by Computer asc",
+                                        "current":  {
+
+                                                    },
+                                        "options":  [
+
+                                                    ]
+                                    }
+                                ]
+                   },
+    "annotations":  {
+                        "list":  [
+
+                                 ]
+                    },
+    "panels":  [
+                   {
+                       "id":  1,
+                       "type":  "row",
+                       "title":  "T1 - idle drop",
+                       "collapsed":  false,
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  0,
+                                       "w":  24,
+                                       "h":  1
+                                   },
+                       "panels":  [
+
+                                  ]
+                   },
+                   {
+                       "id":  2,
+                       "type":  "table",
+                       "title":  "T1: outcome after N min idle, per profile",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  1,
+                                       "w":  24,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Log Analytics",
+                                           "azureLogAnalytics":  {
+                                                                     "query":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) and test == \"T1\" and phase == \"t1.afterIdle\" and runId in (${runId:singlequote}) | extend profile_ = tostring(split(step, \"/\")[0]), idleMin = toint(extra.idleMin), outcome = case(ok == false, strcat(\"FAILED \", exType, \"/\", innerExType), message == \"reconnected\", \"reconnected\", \"OK\") | summarize attempts = count(), p50Ms = percentile(durationMs, 50) by profile_, idleMin, outcome | order by profile_ asc, idleMin asc",
+                                                                     "resources":  [
+                                                                                       "<workspaceResourceId>"
+                                                                                   ],
+                                                                     "resultFormat":  "table",
+                                                                     "dashboardTime":  true,
+                                                                     "timeColumn":  "TimeGenerated"
+                                                                 }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  ""
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "showHeader":  true,
+                                       "cellHeight":  "sm"
+                                   }
+                   },
+                   {
+                       "id":  3,
+                       "type":  "row",
+                       "title":  "T2 - accumulation",
+                       "collapsed":  false,
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  9,
+                                       "w":  24,
+                                       "h":  1
+                                   },
+                       "panels":  [
+
+                                  ]
+                   },
+                   {
+                       "id":  4,
+                       "type":  "timeseries",
+                       "title":  "T2: ephemeral ports in use (%)",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  10,
+                                       "w":  8,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Log Analytics",
+                                           "azureLogAnalytics":  {
+                                                                     "query":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) and phase in (\"t2.minute\",\"netstat\") and runId in (${runId:singlequote}) and vm in (${vm:singlequote}) | summarize pct = max(todouble(extra.ephemeralPct)) by bin(TimeGenerated, 1m), Series = strcat(vm, \" \", phase) | order by TimeGenerated asc",
+                                                                     "resources":  [
+                                                                                       "<workspaceResourceId>"
+                                                                                   ],
+                                                                     "resultFormat":  "time_series",
+                                                                     "dashboardTime":  true,
+                                                                     "timeColumn":  "TimeGenerated"
+                                                                 }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "percent"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "table",
+                                                      "placement":  "bottom",
+                                                      "calcs":  [
+                                                                    "mean",
+                                                                    "max"
+                                                                ]
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  5,
+                       "type":  "timeseries",
+                       "title":  "T2: ESTABLISHED / TIME_WAIT / CLOSE_WAIT",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  8,
+                                       "y":  10,
+                                       "w":  8,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Log Analytics",
+                                           "azureLogAnalytics":  {
+                                                                     "query":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) and phase in (\"t2.minute\",\"netstat\") and runId in (${runId:singlequote}) and vm in (${vm:singlequote}) | where phase == \"t2.minute\" | summarize ESTABLISHED = max(toint(extra.established)), TIME_WAIT = max(toint(extra.timeWait)), CLOSE_WAIT = max(toint(extra.closeWait)) by bin(TimeGenerated, 1m) | order by TimeGenerated asc",
+                                                                     "resources":  [
+                                                                                       "<workspaceResourceId>"
+                                                                                   ],
+                                                                     "resultFormat":  "time_series",
+                                                                     "dashboardTime":  true,
+                                                                     "timeColumn":  "TimeGenerated"
+                                                                 }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "table",
+                                                      "placement":  "bottom",
+                                                      "calcs":  [
+                                                                    "mean",
+                                                                    "max"
+                                                                ]
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  6,
+                       "type":  "timeseries",
+                       "title":  "T2: live MongoClients, handles, threads",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  16,
+                                       "y":  10,
+                                       "w":  8,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Log Analytics",
+                                           "azureLogAnalytics":  {
+                                                                     "query":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) and phase in (\"t2.minute\",\"netstat\") and runId in (${runId:singlequote}) and vm in (${vm:singlequote}) | where phase == \"t2.minute\" | summarize liveClients = max(toint(extra.liveClients)), handles = max(toint(extra.handles)), threads = max(toint(extra.threads)) by bin(TimeGenerated, 1m) | order by TimeGenerated asc",
+                                                                     "resources":  [
+                                                                                       "<workspaceResourceId>"
+                                                                                   ],
+                                                                     "resultFormat":  "time_series",
+                                                                     "dashboardTime":  true,
+                                                                     "timeColumn":  "TimeGenerated"
+                                                                 }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "table",
+                                                      "placement":  "bottom",
+                                                      "calcs":  [
+                                                                    "mean",
+                                                                    "max"
+                                                                ]
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  7,
+                       "type":  "timeseries",
+                       "title":  "T2: tasks/min, errors/min, server connections",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  18,
+                                       "w":  24,
+                                       "h":  7
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Log Analytics",
+                                           "azureLogAnalytics":  {
+                                                                     "query":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) and phase in (\"t2.minute\",\"netstat\") and runId in (${runId:singlequote}) and vm in (${vm:singlequote}) | where phase == \"t2.minute\" | summarize tasksPerMin = sum(toint(extra.tasksPerMin)), errorsPerMin = sum(toint(extra.errorsLastMin)), serverConnections = max(tolong(extra.serverConnections)) by bin(TimeGenerated, 1m) | order by TimeGenerated asc",
+                                                                     "resources":  [
+                                                                                       "<workspaceResourceId>"
+                                                                                   ],
+                                                                     "resultFormat":  "time_series",
+                                                                     "dashboardTime":  true,
+                                                                     "timeColumn":  "TimeGenerated"
+                                                                 }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "table",
+                                                      "placement":  "bottom",
+                                                      "calcs":  [
+                                                                    "mean",
+                                                                    "max"
+                                                                ]
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  8,
+                       "type":  "row",
+                       "title":  "T3 - collection degradation",
+                       "collapsed":  false,
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  25,
+                                       "w":  24,
+                                       "h":  1
+                                   },
+                       "panels":  [
+
+                                  ]
+                   },
+                   {
+                       "id":  9,
+                       "type":  "timeseries",
+                       "title":  "T3: FindOne p99 aged vs fresh (ms)",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  26,
+                                       "w":  12,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Log Analytics",
+                                           "azureLogAnalytics":  {
+                                                                     "query":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) and test == \"T3\" and phase == \"t3.checkpoint\" and runId in (${runId:singlequote}) | project TimeGenerated, aged = todouble(extra.agedP99), fresh = todouble(extra.freshP99), ratio = todouble(extra.p99Ratio) | order by TimeGenerated asc",
+                                                                     "resources":  [
+                                                                                       "<workspaceResourceId>"
+                                                                                   ],
+                                                                     "resultFormat":  "time_series",
+                                                                     "dashboardTime":  true,
+                                                                     "timeColumn":  "TimeGenerated"
+                                                                 }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "ms"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "table",
+                                                      "placement":  "bottom",
+                                                      "calcs":  [
+                                                                    "mean",
+                                                                    "max"
+                                                                ]
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  10,
+                       "type":  "timeseries",
+                       "title":  "T3: aged collStats (GB) over time",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  12,
+                                       "y":  26,
+                                       "w":  12,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Log Analytics",
+                                           "azureLogAnalytics":  {
+                                                                     "query":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) and test == \"T3\" and phase == \"t3.checkpoint\" and runId in (${runId:singlequote}) | project TimeGenerated, sizeGB = todouble(extra.agedSizeBytes)/1073741824.0, storageGB = todouble(extra.agedStorageBytes)/1073741824.0, indexGB = todouble(extra.agedIndexBytes)/1073741824.0 | order by TimeGenerated asc",
+                                                                     "resources":  [
+                                                                                       "<workspaceResourceId>"
+                                                                                   ],
+                                                                     "resultFormat":  "time_series",
+                                                                     "dashboardTime":  true,
+                                                                     "timeColumn":  "TimeGenerated"
+                                                                 }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "decgbytes"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "table",
+                                                      "placement":  "bottom",
+                                                      "calcs":  [
+                                                                    "mean",
+                                                                    "max"
+                                                                ]
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  11,
+                       "type":  "table",
+                       "title":  "T3: checkpoints vs cumulative ops",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  34,
+                                       "w":  24,
+                                       "h":  7
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Log Analytics",
+                                           "azureLogAnalytics":  {
+                                                                     "query":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) and test == \"T3\" and phase == \"t3.checkpoint\" and runId in (${runId:singlequote}) | project checkpoint = toint(extra.checkpoint), cumulativeOps = tolong(extra.cumulativeOps), agedP99 = todouble(extra.agedP99), freshP99 = todouble(extra.freshP99), p99Ratio = todouble(extra.p99Ratio), agedStorageGB = round(todouble(extra.agedStorageBytes)/1073741824.0, 2), agedExceptions = toint(extra.agedExceptions), aged408 = toint(extra.aged408) | order by cumulativeOps asc",
+                                                                     "resources":  [
+                                                                                       "<workspaceResourceId>"
+                                                                                   ],
+                                                                     "resultFormat":  "table",
+                                                                     "dashboardTime":  true,
+                                                                     "timeColumn":  "TimeGenerated"
+                                                                 }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  ""
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "showHeader":  true,
+                                       "cellHeight":  "sm"
+                                   }
+                   },
+                   {
+                       "id":  12,
+                       "type":  "row",
+                       "title":  "T4 - Monday-morning burst",
+                       "collapsed":  false,
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  41,
+                                       "w":  24,
+                                       "h":  1
+                                   },
+                       "panels":  [
+
+                                  ]
+                   },
+                   {
+                       "id":  13,
+                       "type":  "table",
+                       "title":  "T4: bursts (achieved vs target, all VMs)",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  42,
+                                       "w":  24,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Log Analytics",
+                                           "azureLogAnalytics":  {
+                                                                     "query":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) and test == \"T4\" and phase == \"t4.burst\" and runId in (${runId:singlequote}) | summarize achievedTotal = round(sum(todouble(extra.achievedPerVm)), 1), failures = sum(toint(extra.failures)), worstConnectP99 = max(todouble(extra.connectP99)), slowestPhase = take_any(tostring(extra.slowestPhase)), vms = dcount(vm) by runId, variant = tostring(extra.variant), targetTotal = toint(extra.targetTotal) | extend reachedPct = round(100.0 * achievedTotal / targetTotal, 1) | order by runId asc, variant asc, targetTotal asc",
+                                                                     "resources":  [
+                                                                                       "<workspaceResourceId>"
+                                                                                   ],
+                                                                     "resultFormat":  "table",
+                                                                     "dashboardTime":  true,
+                                                                     "timeColumn":  "TimeGenerated"
+                                                                 }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  ""
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "showHeader":  true,
+                                       "cellHeight":  "sm"
+                                   }
+                   },
+                   {
+                       "id":  14,
+                       "type":  "row",
+                       "title":  "Logging-overhead control (T0CTRL)",
+                       "collapsed":  false,
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  50,
+                                       "w":  24,
+                                       "h":  1
+                                   },
+                       "panels":  [
+
+                                  ]
+                   },
+                   {
+                       "id":  15,
+                       "type":  "table",
+                       "title":  "T0 control: total connect time per arm (warm-up excluded)",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  51,
+                                       "w":  24,
+                                       "h":  6
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Log Analytics",
+                                           "azureLogAnalytics":  {
+                                                                     "query":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) and test == \"T0\" and phase == \"t0.probe\" and runId has \"-ctrl-\" | extend arm = iff(runId has \"-off\", \"OFF\", \"ON\"), probeNo = toint(extract(@\"probe#(\\d+)\", 1, step)) | where probeNo > 5 | summarize n = count(), p50 = percentile(durationMs, 50), p95 = percentile(durationMs, 95), p99 = percentile(durationMs, 99), max = max(durationMs), failures = countif(ok == false) by arm",
+                                                                     "resources":  [
+                                                                                       "<workspaceResourceId>"
+                                                                                   ],
+                                                                     "resultFormat":  "table",
+                                                                     "dashboardTime":  true,
+                                                                     "timeColumn":  "TimeGenerated"
+                                                                 }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  ""
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "showHeader":  true,
+                                       "cellHeight":  "sm"
+                                   }
+                   }
+               ]
+}

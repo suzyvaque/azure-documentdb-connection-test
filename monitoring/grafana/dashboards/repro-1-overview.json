@@ -1,0 +1,1003 @@
+{
+    "uid":  "repro-overview",
+    "title":  "Repro 1 - Overview",
+    "tags":  [
+                 "conn-timeout-repro"
+             ],
+    "timezone":  "browser",
+    "schemaVersion":  39,
+    "version":  1,
+    "editable":  true,
+    "refresh":  "1m",
+    "time":  {
+                 "from":  "now-6h",
+                 "to":  "now"
+             },
+    "graphTooltip":  1,
+    "templating":  {
+                       "list":  [
+                                    {
+                                        "name":  "ds",
+                                        "label":  "Data source",
+                                        "type":  "datasource",
+                                        "query":  "grafana-azure-monitor-datasource",
+                                        "current":  {
+
+                                                    },
+                                        "options":  [
+
+                                                    ]
+                                    },
+                                    {
+                                        "name":  "test",
+                                        "label":  "Test",
+                                        "type":  "custom",
+                                        "multi":  true,
+                                        "includeAll":  true,
+                                        "query":  "T0,T0CTRL,T1,T2,T3,T4,AGING,OPS,SETUP",
+                                        "current":  {
+                                                        "text":  "All",
+                                                        "value":  "$__all"
+                                                    },
+                                        "options":  [
+                                                        {
+                                                            "text":  "T0",
+                                                            "value":  "T0",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "T0CTRL",
+                                                            "value":  "T0CTRL",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "T1",
+                                                            "value":  "T1",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "T2",
+                                                            "value":  "T2",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "T3",
+                                                            "value":  "T3",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "T4",
+                                                            "value":  "T4",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "AGING",
+                                                            "value":  "AGING",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "OPS",
+                                                            "value":  "OPS",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "SETUP",
+                                                            "value":  "SETUP",
+                                                            "selected":  false
+                                                        }
+                                                    ]
+                                    },
+                                    {
+                                        "name":  "runId",
+                                        "label":  "Run",
+                                        "type":  "query",
+                                        "datasource":  {
+                                                           "type":  "grafana-azure-monitor-datasource",
+                                                           "uid":  "${ds}"
+                                                       },
+                                        "refresh":  2,
+                                        "multi":  true,
+                                        "includeAll":  true,
+                                        "sort":  2,
+                                        "query":  {
+                                                      "refId":  "A",
+                                                      "queryType":  "Azure Log Analytics",
+                                                      "azureLogAnalytics":  {
+                                                                                "query":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) | where test in (${test:singlequote}) | distinct runId | order by runId desc",
+                                                                                "resources":  [
+                                                                                                  "<workspaceResourceId>"
+                                                                                              ]
+                                                                            }
+                                                  },
+                                        "definition":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) | where test in (${test:singlequote}) | distinct runId | order by runId desc",
+                                        "current":  {
+
+                                                    },
+                                        "options":  [
+
+                                                    ]
+                                    },
+                                    {
+                                        "name":  "vm",
+                                        "label":  "VM",
+                                        "type":  "query",
+                                        "datasource":  {
+                                                           "type":  "grafana-azure-monitor-datasource",
+                                                           "uid":  "${ds}"
+                                                       },
+                                        "refresh":  2,
+                                        "multi":  true,
+                                        "includeAll":  true,
+                                        "sort":  2,
+                                        "query":  {
+                                                      "refId":  "A",
+                                                      "queryType":  "Azure Log Analytics",
+                                                      "azureLogAnalytics":  {
+                                                                                "query":  "union (ReproEvents_CL | distinct Computer = vm), (Perf | where $__timeFilter(TimeGenerated) | distinct Computer = tolower(Computer)) | distinct Computer | order by Computer asc",
+                                                                                "resources":  [
+                                                                                                  "<workspaceResourceId>"
+                                                                                              ]
+                                                                            }
+                                                  },
+                                        "definition":  "union (ReproEvents_CL | distinct Computer = vm), (Perf | where $__timeFilter(TimeGenerated) | distinct Computer = tolower(Computer)) | distinct Computer | order by Computer asc",
+                                        "current":  {
+
+                                                    },
+                                        "options":  [
+
+                                                    ]
+                                    }
+                                ]
+                   },
+    "annotations":  {
+                        "list":  [
+
+                                 ]
+                    },
+    "panels":  [
+                   {
+                       "id":  1,
+                       "type":  "row",
+                       "title":  "Azure DocumentDB (platform metrics)",
+                       "collapsed":  false,
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  0,
+                                       "w":  24,
+                                       "h":  1
+                                   },
+                       "panels":  [
+
+                                  ]
+                   },
+                   {
+                       "id":  2,
+                       "type":  "timeseries",
+                       "title":  "CPU % by server",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  1,
+                                       "w":  8,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Monitor",
+                                           "subscription":  "<subscriptionId>",
+                                           "azureMonitor":  {
+                                                                "resources":  [
+                                                                                  {
+                                                                                      "subscription":  "<subscriptionId>",
+                                                                                      "resourceGroup":  "<resourceGroup>",
+                                                                                      "metricNamespace":  "microsoft.documentdb/mongoclusters",
+                                                                                      "resourceName":  "<clusterName>",
+                                                                                      "region":  "<location>"
+                                                                                  }
+                                                                              ],
+                                                                "metricNamespace":  "microsoft.documentdb/mongoclusters",
+                                                                "metricName":  "CpuPercent",
+                                                                "aggregation":  "Average",
+                                                                "timeGrain":  "auto",
+                                                                "allowedTimeGrainsMs":  [
+
+                                                                                        ],
+                                                                "dimensionFilters":  [
+                                                                                         {
+                                                                                             "dimension":  "ServerName",
+                                                                                             "operator":  "eq",
+                                                                                             "filters":  [
+
+                                                                                                         ]
+                                                                                         }
+                                                                                     ]
+                                                            }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "percent"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "table",
+                                                      "placement":  "bottom",
+                                                      "calcs":  [
+                                                                    "mean",
+                                                                    "max"
+                                                                ]
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  3,
+                       "type":  "timeseries",
+                       "title":  "Memory % by server",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  8,
+                                       "y":  1,
+                                       "w":  8,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Monitor",
+                                           "subscription":  "<subscriptionId>",
+                                           "azureMonitor":  {
+                                                                "resources":  [
+                                                                                  {
+                                                                                      "subscription":  "<subscriptionId>",
+                                                                                      "resourceGroup":  "<resourceGroup>",
+                                                                                      "metricNamespace":  "microsoft.documentdb/mongoclusters",
+                                                                                      "resourceName":  "<clusterName>",
+                                                                                      "region":  "<location>"
+                                                                                  }
+                                                                              ],
+                                                                "metricNamespace":  "microsoft.documentdb/mongoclusters",
+                                                                "metricName":  "MemoryPercent",
+                                                                "aggregation":  "Average",
+                                                                "timeGrain":  "auto",
+                                                                "allowedTimeGrainsMs":  [
+
+                                                                                        ],
+                                                                "dimensionFilters":  [
+                                                                                         {
+                                                                                             "dimension":  "ServerName",
+                                                                                             "operator":  "eq",
+                                                                                             "filters":  [
+
+                                                                                                         ]
+                                                                                         }
+                                                                                     ]
+                                                            }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "percent"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "table",
+                                                      "placement":  "bottom",
+                                                      "calcs":  [
+                                                                    "mean",
+                                                                    "max"
+                                                                ]
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  4,
+                       "type":  "timeseries",
+                       "title":  "IOPS by server",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  16,
+                                       "y":  1,
+                                       "w":  8,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Monitor",
+                                           "subscription":  "<subscriptionId>",
+                                           "azureMonitor":  {
+                                                                "resources":  [
+                                                                                  {
+                                                                                      "subscription":  "<subscriptionId>",
+                                                                                      "resourceGroup":  "<resourceGroup>",
+                                                                                      "metricNamespace":  "microsoft.documentdb/mongoclusters",
+                                                                                      "resourceName":  "<clusterName>",
+                                                                                      "region":  "<location>"
+                                                                                  }
+                                                                              ],
+                                                                "metricNamespace":  "microsoft.documentdb/mongoclusters",
+                                                                "metricName":  "IOPS",
+                                                                "aggregation":  "Average",
+                                                                "timeGrain":  "auto",
+                                                                "allowedTimeGrainsMs":  [
+
+                                                                                        ],
+                                                                "dimensionFilters":  [
+                                                                                         {
+                                                                                             "dimension":  "ServerName",
+                                                                                             "operator":  "eq",
+                                                                                             "filters":  [
+
+                                                                                                         ]
+                                                                                         }
+                                                                                     ]
+                                                            }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "iops"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "table",
+                                                      "placement":  "bottom",
+                                                      "calcs":  [
+                                                                    "mean",
+                                                                    "max"
+                                                                ]
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  5,
+                       "type":  "timeseries",
+                       "title":  "Storage % by server",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  9,
+                                       "w":  8,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Monitor",
+                                           "subscription":  "<subscriptionId>",
+                                           "azureMonitor":  {
+                                                                "resources":  [
+                                                                                  {
+                                                                                      "subscription":  "<subscriptionId>",
+                                                                                      "resourceGroup":  "<resourceGroup>",
+                                                                                      "metricNamespace":  "microsoft.documentdb/mongoclusters",
+                                                                                      "resourceName":  "<clusterName>",
+                                                                                      "region":  "<location>"
+                                                                                  }
+                                                                              ],
+                                                                "metricNamespace":  "microsoft.documentdb/mongoclusters",
+                                                                "metricName":  "StoragePercent",
+                                                                "aggregation":  "Average",
+                                                                "timeGrain":  "auto",
+                                                                "allowedTimeGrainsMs":  [
+
+                                                                                        ],
+                                                                "dimensionFilters":  [
+                                                                                         {
+                                                                                             "dimension":  "ServerName",
+                                                                                             "operator":  "eq",
+                                                                                             "filters":  [
+
+                                                                                                         ]
+                                                                                         }
+                                                                                     ]
+                                                            }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "percent"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "table",
+                                                      "placement":  "bottom",
+                                                      "calcs":  [
+                                                                    "mean",
+                                                                    "max"
+                                                                ]
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  6,
+                       "type":  "timeseries",
+                       "title":  "Handshakes (IsMaster / SaslStart count) - proxy for new connections",
+                       "description":  "There is no connection-count metric; handshake counts approximate new connections (same idea as the legacy script).",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  8,
+                                       "y":  9,
+                                       "w":  8,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Monitor",
+                                           "subscription":  "<subscriptionId>",
+                                           "azureMonitor":  {
+                                                                "resources":  [
+                                                                                  {
+                                                                                      "subscription":  "<subscriptionId>",
+                                                                                      "resourceGroup":  "<resourceGroup>",
+                                                                                      "metricNamespace":  "microsoft.documentdb/mongoclusters",
+                                                                                      "resourceName":  "<clusterName>",
+                                                                                      "region":  "<location>"
+                                                                                  }
+                                                                              ],
+                                                                "metricNamespace":  "microsoft.documentdb/mongoclusters",
+                                                                "metricName":  "MongoRequestDurationMs",
+                                                                "aggregation":  "Count",
+                                                                "timeGrain":  "auto",
+                                                                "allowedTimeGrainsMs":  [
+
+                                                                                        ],
+                                                                "dimensionFilters":  [
+                                                                                         {
+                                                                                             "dimension":  "Operation",
+                                                                                             "operator":  "eq",
+                                                                                             "filters":  [
+                                                                                                             "IsMaster",
+                                                                                                             "SaslStart"
+                                                                                                         ]
+                                                                                         }
+                                                                                     ]
+                                                            }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "table",
+                                                      "placement":  "bottom",
+                                                      "calcs":  [
+                                                                    "mean",
+                                                                    "max"
+                                                                ]
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  7,
+                       "type":  "timeseries",
+                       "title":  "Handshake latency (avg ms) by operation",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  16,
+                                       "y":  9,
+                                       "w":  8,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Monitor",
+                                           "subscription":  "<subscriptionId>",
+                                           "azureMonitor":  {
+                                                                "resources":  [
+                                                                                  {
+                                                                                      "subscription":  "<subscriptionId>",
+                                                                                      "resourceGroup":  "<resourceGroup>",
+                                                                                      "metricNamespace":  "microsoft.documentdb/mongoclusters",
+                                                                                      "resourceName":  "<clusterName>",
+                                                                                      "region":  "<location>"
+                                                                                  }
+                                                                              ],
+                                                                "metricNamespace":  "microsoft.documentdb/mongoclusters",
+                                                                "metricName":  "MongoRequestDurationMs",
+                                                                "aggregation":  "Average",
+                                                                "timeGrain":  "auto",
+                                                                "allowedTimeGrainsMs":  [
+
+                                                                                        ],
+                                                                "dimensionFilters":  [
+                                                                                         {
+                                                                                             "dimension":  "Operation",
+                                                                                             "operator":  "eq",
+                                                                                             "filters":  [
+                                                                                                             "IsMaster",
+                                                                                                             "SaslStart",
+                                                                                                             "SaslContinue"
+                                                                                                         ]
+                                                                                         }
+                                                                                     ]
+                                                            }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "ms"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "table",
+                                                      "placement":  "bottom",
+                                                      "calcs":  [
+                                                                    "mean",
+                                                                    "max"
+                                                                ]
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  8,
+                       "type":  "timeseries",
+                       "title":  "Requests by status class",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  17,
+                                       "w":  12,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Monitor",
+                                           "subscription":  "<subscriptionId>",
+                                           "azureMonitor":  {
+                                                                "resources":  [
+                                                                                  {
+                                                                                      "subscription":  "<subscriptionId>",
+                                                                                      "resourceGroup":  "<resourceGroup>",
+                                                                                      "metricNamespace":  "microsoft.documentdb/mongoclusters",
+                                                                                      "resourceName":  "<clusterName>",
+                                                                                      "region":  "<location>"
+                                                                                  }
+                                                                              ],
+                                                                "metricNamespace":  "microsoft.documentdb/mongoclusters",
+                                                                "metricName":  "MongoRequestDurationMs",
+                                                                "aggregation":  "Count",
+                                                                "timeGrain":  "auto",
+                                                                "allowedTimeGrainsMs":  [
+
+                                                                                        ],
+                                                                "dimensionFilters":  [
+                                                                                         {
+                                                                                             "dimension":  "StatusCodeClass",
+                                                                                             "operator":  "eq",
+                                                                                             "filters":  [
+
+                                                                                                         ]
+                                                                                         }
+                                                                                     ]
+                                                            }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "table",
+                                                      "placement":  "bottom",
+                                                      "calcs":  [
+                                                                    "mean",
+                                                                    "max"
+                                                                ]
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  9,
+                       "type":  "timeseries",
+                       "title":  "Server log: handshakes, errors, distinct client IPs per minute",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  12,
+                                       "y":  17,
+                                       "w":  12,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Log Analytics",
+                                           "azureLogAnalytics":  {
+                                                                     "query":  "VCoreMongoRequests | where $__timeFilter(TimeGenerated) | summarize handshakes = countif(OperationName in~ (\"IsMaster\",\"hello\")), saslStart = countif(OperationName =~ \"SaslStart\"), errors = countif(ErrorCode != 0), clients = dcount(ClientIp) by bin(TimeGenerated, 1m) | order by TimeGenerated asc",
+                                                                     "resources":  [
+                                                                                       "<workspaceResourceId>"
+                                                                                   ],
+                                                                     "resultFormat":  "time_series",
+                                                                     "dashboardTime":  true,
+                                                                     "timeColumn":  "TimeGenerated"
+                                                                 }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "table",
+                                                      "placement":  "bottom",
+                                                      "calcs":  [
+                                                                    "mean",
+                                                                    "max"
+                                                                ]
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  10,
+                       "type":  "row",
+                       "title":  "VMs (Perf, 60 s)",
+                       "collapsed":  false,
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  25,
+                                       "w":  24,
+                                       "h":  1
+                                   },
+                       "panels":  [
+
+                                  ]
+                   },
+                   {
+                       "id":  11,
+                       "type":  "timeseries",
+                       "title":  "VM CPU %",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  26,
+                                       "w":  8,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Log Analytics",
+                                           "azureLogAnalytics":  {
+                                                                     "query":  "Perf | where $__timeFilter(TimeGenerated) and tolower(Computer) in (${vm:singlequote}) and ObjectName == \"Processor\" and CounterName == \"% Processor Time\" and InstanceName == \"_Total\" | summarize avg(CounterValue) by bin(TimeGenerated, 1m), Computer | order by TimeGenerated asc",
+                                                                     "resources":  [
+                                                                                       "<workspaceResourceId>"
+                                                                                   ],
+                                                                     "resultFormat":  "time_series",
+                                                                     "dashboardTime":  true,
+                                                                     "timeColumn":  "TimeGenerated"
+                                                                 }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "percent"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "table",
+                                                      "placement":  "bottom",
+                                                      "calcs":  [
+                                                                    "mean",
+                                                                    "max"
+                                                                ]
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  12,
+                       "type":  "timeseries",
+                       "title":  "TCPv4 connections established",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  8,
+                                       "y":  26,
+                                       "w":  8,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Log Analytics",
+                                           "azureLogAnalytics":  {
+                                                                     "query":  "Perf | where $__timeFilter(TimeGenerated) and tolower(Computer) in (${vm:singlequote}) and ObjectName == \"TCPv4\" and CounterName == \"Connections Established\" | summarize avg(CounterValue) by bin(TimeGenerated, 1m), Computer | order by TimeGenerated asc",
+                                                                     "resources":  [
+                                                                                       "<workspaceResourceId>"
+                                                                                   ],
+                                                                     "resultFormat":  "time_series",
+                                                                     "dashboardTime":  true,
+                                                                     "timeColumn":  "TimeGenerated"
+                                                                 }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "table",
+                                                      "placement":  "bottom",
+                                                      "calcs":  [
+                                                                    "mean",
+                                                                    "max"
+                                                                ]
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  13,
+                       "type":  "timeseries",
+                       "title":  "TCPv4 failures / resets (cumulative)",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  16,
+                                       "y":  26,
+                                       "w":  8,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Log Analytics",
+                                           "azureLogAnalytics":  {
+                                                                     "query":  "Perf | where $__timeFilter(TimeGenerated) and tolower(Computer) in (${vm:singlequote}) and ObjectName == \"TCPv4\" and CounterName in (\"Connection Failures\",\"Connections Reset\") | summarize avg(CounterValue) by bin(TimeGenerated, 1m), Series = strcat(Computer, \" \", CounterName) | order by TimeGenerated asc",
+                                                                     "resources":  [
+                                                                                       "<workspaceResourceId>"
+                                                                                   ],
+                                                                     "resultFormat":  "time_series",
+                                                                     "dashboardTime":  true,
+                                                                     "timeColumn":  "TimeGenerated"
+                                                                 }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "table",
+                                                      "placement":  "bottom",
+                                                      "calcs":  [
+                                                                    "mean",
+                                                                    "max"
+                                                                ]
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  14,
+                       "type":  "row",
+                       "title":  "Runs",
+                       "collapsed":  false,
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  34,
+                                       "w":  24,
+                                       "h":  1
+                                   },
+                       "panels":  [
+
+                                  ]
+                   },
+                   {
+                       "id":  15,
+                       "type":  "table",
+                       "title":  "Runs (start / end, verdict)",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  35,
+                                       "w":  24,
+                                       "h":  9
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Log Analytics",
+                                           "azureLogAnalytics":  {
+                                                                     "query":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) and phase in (\"run.start\",\"run.end\") | where test in (${test:singlequote}) and runId in (${runId:singlequote}) | project TimeGenerated, test, vm, runId, phase, message | order by TimeGenerated desc",
+                                                                     "resources":  [
+                                                                                       "<workspaceResourceId>"
+                                                                                   ],
+                                                                     "resultFormat":  "table",
+                                                                     "dashboardTime":  true,
+                                                                     "timeColumn":  "TimeGenerated"
+                                                                 }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  ""
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "showHeader":  true,
+                                       "cellHeight":  "sm"
+                                   }
+                   }
+               ]
+}

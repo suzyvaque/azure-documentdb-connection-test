@@ -1,0 +1,486 @@
+{
+    "uid":  "repro-phases",
+    "title":  "Repro 2 - Connection phases (T0 / T4)",
+    "tags":  [
+                 "conn-timeout-repro"
+             ],
+    "timezone":  "browser",
+    "schemaVersion":  39,
+    "version":  1,
+    "editable":  true,
+    "refresh":  "1m",
+    "time":  {
+                 "from":  "now-6h",
+                 "to":  "now"
+             },
+    "graphTooltip":  1,
+    "templating":  {
+                       "list":  [
+                                    {
+                                        "name":  "ds",
+                                        "label":  "Data source",
+                                        "type":  "datasource",
+                                        "query":  "grafana-azure-monitor-datasource",
+                                        "current":  {
+
+                                                    },
+                                        "options":  [
+
+                                                    ]
+                                    },
+                                    {
+                                        "name":  "test",
+                                        "label":  "Test",
+                                        "type":  "custom",
+                                        "multi":  true,
+                                        "includeAll":  true,
+                                        "query":  "T0,T0CTRL,T1,T2,T3,T4,AGING,OPS,SETUP",
+                                        "current":  {
+                                                        "text":  "All",
+                                                        "value":  "$__all"
+                                                    },
+                                        "options":  [
+                                                        {
+                                                            "text":  "T0",
+                                                            "value":  "T0",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "T0CTRL",
+                                                            "value":  "T0CTRL",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "T1",
+                                                            "value":  "T1",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "T2",
+                                                            "value":  "T2",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "T3",
+                                                            "value":  "T3",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "T4",
+                                                            "value":  "T4",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "AGING",
+                                                            "value":  "AGING",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "OPS",
+                                                            "value":  "OPS",
+                                                            "selected":  false
+                                                        },
+                                                        {
+                                                            "text":  "SETUP",
+                                                            "value":  "SETUP",
+                                                            "selected":  false
+                                                        }
+                                                    ]
+                                    },
+                                    {
+                                        "name":  "runId",
+                                        "label":  "Run",
+                                        "type":  "query",
+                                        "datasource":  {
+                                                           "type":  "grafana-azure-monitor-datasource",
+                                                           "uid":  "${ds}"
+                                                       },
+                                        "refresh":  2,
+                                        "multi":  true,
+                                        "includeAll":  true,
+                                        "sort":  2,
+                                        "query":  {
+                                                      "refId":  "A",
+                                                      "queryType":  "Azure Log Analytics",
+                                                      "azureLogAnalytics":  {
+                                                                                "query":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) | where test in (${test:singlequote}) | distinct runId | order by runId desc",
+                                                                                "resources":  [
+                                                                                                  "<workspaceResourceId>"
+                                                                                              ]
+                                                                            }
+                                                  },
+                                        "definition":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) | where test in (${test:singlequote}) | distinct runId | order by runId desc",
+                                        "current":  {
+
+                                                    },
+                                        "options":  [
+
+                                                    ]
+                                    },
+                                    {
+                                        "name":  "vm",
+                                        "label":  "VM",
+                                        "type":  "query",
+                                        "datasource":  {
+                                                           "type":  "grafana-azure-monitor-datasource",
+                                                           "uid":  "${ds}"
+                                                       },
+                                        "refresh":  2,
+                                        "multi":  true,
+                                        "includeAll":  true,
+                                        "sort":  2,
+                                        "query":  {
+                                                      "refId":  "A",
+                                                      "queryType":  "Azure Log Analytics",
+                                                      "azureLogAnalytics":  {
+                                                                                "query":  "union (ReproEvents_CL | distinct Computer = vm), (Perf | where $__timeFilter(TimeGenerated) | distinct Computer = tolower(Computer)) | distinct Computer | order by Computer asc",
+                                                                                "resources":  [
+                                                                                                  "<workspaceResourceId>"
+                                                                                              ]
+                                                                            }
+                                                  },
+                                        "definition":  "union (ReproEvents_CL | distinct Computer = vm), (Perf | where $__timeFilter(TimeGenerated) | distinct Computer = tolower(Computer)) | distinct Computer | order by Computer asc",
+                                        "current":  {
+
+                                                    },
+                                        "options":  [
+
+                                                    ]
+                                    }
+                                ]
+                   },
+    "annotations":  {
+                        "list":  [
+
+                                 ]
+                    },
+    "panels":  [
+                   {
+                       "id":  1,
+                       "type":  "timeseries",
+                       "title":  "Per-phase p50 (ms) - T0 / T4 raw probes",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  0,
+                                       "w":  12,
+                                       "h":  9
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Log Analytics",
+                                           "azureLogAnalytics":  {
+                                                                     "query":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) and phase in (\"t0.probe\",\"t4.rawProbe\") | where test in (${test:singlequote}) and runId in (${runId:singlequote}) and vm in (${vm:singlequote}) | extend DNS = todouble(extra.dnsMs), TCP = todouble(extra.tcpMs), TLS = todouble(extra.tlsMs), hello = todouble(extra.helloMs), SASL = todouble(extra.saslMs), firstQuery = todouble(extra.firstQueryMs) | summarize DNS = percentile(DNS,50), TCP = percentile(TCP,50), TLS = percentile(TLS,50), hello = percentile(hello,50), SASL = percentile(SASL,50), firstQuery = percentile(firstQuery,50) by bin(TimeGenerated, 5m) | order by TimeGenerated asc",
+                                                                     "resources":  [
+                                                                                       "<workspaceResourceId>"
+                                                                                   ],
+                                                                     "resultFormat":  "time_series",
+                                                                     "dashboardTime":  true,
+                                                                     "timeColumn":  "TimeGenerated"
+                                                                 }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "ms"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "table",
+                                                      "placement":  "bottom",
+                                                      "calcs":  [
+                                                                    "mean",
+                                                                    "max"
+                                                                ]
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  2,
+                       "type":  "timeseries",
+                       "title":  "Per-phase p99 (ms) - T0 / T4 raw probes",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  12,
+                                       "y":  0,
+                                       "w":  12,
+                                       "h":  9
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Log Analytics",
+                                           "azureLogAnalytics":  {
+                                                                     "query":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) and phase in (\"t0.probe\",\"t4.rawProbe\") | where test in (${test:singlequote}) and runId in (${runId:singlequote}) and vm in (${vm:singlequote}) | extend DNS = todouble(extra.dnsMs), TCP = todouble(extra.tcpMs), TLS = todouble(extra.tlsMs), hello = todouble(extra.helloMs), SASL = todouble(extra.saslMs), firstQuery = todouble(extra.firstQueryMs) | summarize DNS = percentile(DNS,99), TCP = percentile(TCP,99), TLS = percentile(TLS,99), hello = percentile(hello,99), SASL = percentile(SASL,99), firstQuery = percentile(firstQuery,99) by bin(TimeGenerated, 5m) | order by TimeGenerated asc",
+                                                                     "resources":  [
+                                                                                       "<workspaceResourceId>"
+                                                                                   ],
+                                                                     "resultFormat":  "time_series",
+                                                                     "dashboardTime":  true,
+                                                                     "timeColumn":  "TimeGenerated"
+                                                                 }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "ms"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "table",
+                                                      "placement":  "bottom",
+                                                      "calcs":  [
+                                                                    "mean",
+                                                                    "max"
+                                                                ]
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  3,
+                       "type":  "timeseries",
+                       "title":  "Probe total (ms), each probe",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  9,
+                                       "w":  12,
+                                       "h":  9
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Log Analytics",
+                                           "azureLogAnalytics":  {
+                                                                     "query":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) and phase in (\"t0.probe\",\"t4.rawProbe\") | where test in (${test:singlequote}) and runId in (${runId:singlequote}) and vm in (${vm:singlequote}) | project TimeGenerated, total = durationMs, vm | order by TimeGenerated asc",
+                                                                     "resources":  [
+                                                                                       "<workspaceResourceId>"
+                                                                                   ],
+                                                                     "resultFormat":  "time_series",
+                                                                     "dashboardTime":  true,
+                                                                     "timeColumn":  "TimeGenerated"
+                                                                 }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "ms"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "table",
+                                                      "placement":  "bottom",
+                                                      "calcs":  [
+                                                                    "mean",
+                                                                    "max"
+                                                                ]
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  4,
+                       "type":  "timeseries",
+                       "title":  "Failures by exception type (all tests)",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  12,
+                                       "y":  9,
+                                       "w":  12,
+                                       "h":  9
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Log Analytics",
+                                           "azureLogAnalytics":  {
+                                                                     "query":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) and ok == false and isnotempty(exType) | where test in (${test:singlequote}) and runId in (${runId:singlequote}) | summarize failures = count() by bin(TimeGenerated, 5m), ex = strcat(exType, \"/\", innerExType) | order by TimeGenerated asc",
+                                                                     "resources":  [
+                                                                                       "<workspaceResourceId>"
+                                                                                   ],
+                                                                     "resultFormat":  "time_series",
+                                                                     "dashboardTime":  true,
+                                                                     "timeColumn":  "TimeGenerated"
+                                                                 }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "table",
+                                                      "placement":  "bottom",
+                                                      "calcs":  [
+                                                                    "mean",
+                                                                    "max"
+                                                                ]
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  5,
+                       "type":  "table",
+                       "title":  "Failures by phase and exception",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  18,
+                                       "w":  24,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Log Analytics",
+                                           "azureLogAnalytics":  {
+                                                                     "query":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) and ok == false and isnotempty(exType) | where test in (${test:singlequote}) and runId in (${runId:singlequote}) | extend failedAt = coalesce(tostring(extra.failedPhase), step, phase) | summarize failures = count(), firstSeen = min(TimeGenerated), lastSeen = max(TimeGenerated) by test, phase, failedAt, exType, innerExType | order by failures desc",
+                                                                     "resources":  [
+                                                                                       "<workspaceResourceId>"
+                                                                                   ],
+                                                                     "resultFormat":  "table",
+                                                                     "dashboardTime":  true,
+                                                                     "timeColumn":  "TimeGenerated"
+                                                                 }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  ""
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "showHeader":  true,
+                                       "cellHeight":  "sm"
+                                   }
+                   },
+                   {
+                       "id":  6,
+                       "type":  "timeseries",
+                       "title":  "Driver connection open time p99 (ms) and open failures",
+                       "description":  "",
+                       "datasource":  {
+                                          "type":  "grafana-azure-monitor-datasource",
+                                          "uid":  "${ds}"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  26,
+                                       "w":  24,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "datasource":  {
+                                                              "type":  "grafana-azure-monitor-datasource",
+                                                              "uid":  "${ds}"
+                                                          },
+                                           "queryType":  "Azure Log Analytics",
+                                           "azureLogAnalytics":  {
+                                                                     "query":  "ReproEvents_CL | where $__timeFilter(TimeGenerated) and phase in (\"drv.conn.opened\",\"drv.conn.openFailed\") | where test in (${test:singlequote}) and runId in (${runId:singlequote}) | summarize openP99 = percentile(iff(phase == \"drv.conn.opened\", durationMs, real(null)), 99), opened = countif(phase == \"drv.conn.opened\"), openFailed = countif(phase == \"drv.conn.openFailed\") by bin(TimeGenerated, 5m) | order by TimeGenerated asc",
+                                                                     "resources":  [
+                                                                                       "<workspaceResourceId>"
+                                                                                   ],
+                                                                     "resultFormat":  "time_series",
+                                                                     "dashboardTime":  true,
+                                                                     "timeColumn":  "TimeGenerated"
+                                                                 }
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "table",
+                                                      "placement":  "bottom",
+                                                      "calcs":  [
+                                                                    "mean",
+                                                                    "max"
+                                                                ]
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi"
+                                                   }
+                                   }
+                   }
+               ]
+}

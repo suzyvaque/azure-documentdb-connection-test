@@ -38,6 +38,7 @@ function Import-GrafanaDashboards {
     $grafana = @(Invoke-Az @('resource', 'list', '-g', $rg, '--resource-type', 'Microsoft.Dashboard/grafana', '--query', '[].name'))[0]
     $lawId = @(Invoke-Az @('resource', 'list', '-g', $rg, '--resource-type', 'Microsoft.OperationalInsights/workspaces', '--query', '[].id'))[0]
     $clusterId = @(Invoke-Az @('resource', 'list', '-g', $rg, '--resource-type', 'Microsoft.DocumentDB/mongoClusters', '--query', '[].id'))[0]
+    $clusterName = ($clusterId -split '/')[-1]
     $files = @(Get-ChildItem (Join-Path $script:RepoRoot 'monitoring\grafana\dashboards') -Filter *.json -ErrorAction SilentlyContinue)
     if ($files.Count -eq 0) { Write-OpsLog -Level WARN -Message 'No Grafana dashboards in monitoring/grafana/dashboards yet; skipping import.'; return }
 
@@ -47,7 +48,9 @@ function Import-GrafanaDashboards {
             Replace('<subscriptionId>', $sub).
             Replace('<resourceGroup>', $rg).
             Replace('<workspaceResourceId>', $lawId).
-            Replace('<clusterResourceId>', $clusterId)
+            Replace('<clusterResourceId>', $clusterId).
+            Replace('<clusterName>', $clusterName).
+            Replace('<location>', $loc)
         $tmp = Join-Path ([IO.Path]::GetTempPath()) ("dash-{0}.json" -f [guid]::NewGuid().ToString('N'))
         try {
             [IO.File]::WriteAllText($tmp, $json, (New-Object Text.UTF8Encoding $false))
