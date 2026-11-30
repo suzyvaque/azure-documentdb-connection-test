@@ -1,0 +1,48 @@
+{
+  "$comment": "DCR body for the machine log (JSONL). Loaded by infra/modules/monitoring.bicep; destinations are injected there.",
+  "description": "Repro machine log: L:\\repro-logs\\{runId}\\*.jsonl -> ReproEvents_CL",
+  "streamDeclarations": {
+    "Custom-ReproEventsJson": {
+      "columns": [
+        { "name": "TimeGenerated", "type": "datetime" },
+        { "name": "Computer", "type": "string" },
+        { "name": "FilePath", "type": "string" },
+        { "name": "tsUtc", "type": "datetime" },
+        { "name": "tsKst", "type": "string" },
+        { "name": "runId", "type": "string" },
+        { "name": "test", "type": "string" },
+        { "name": "step", "type": "string" },
+        { "name": "vm", "type": "string" },
+        { "name": "profile", "type": "string" },
+        { "name": "taskId", "type": "string" },
+        { "name": "reqId", "type": "string" },
+        { "name": "connId", "type": "string" },
+        { "name": "phase", "type": "string" },
+        { "name": "durationMs", "type": "real" },
+        { "name": "ok", "type": "boolean" },
+        { "name": "exType", "type": "string" },
+        { "name": "innerExType", "type": "string" },
+        { "name": "message", "type": "string" },
+        { "name": "extra", "type": "dynamic" }
+      ]
+    }
+  },
+  "dataSources": {
+    "logFiles": [
+      {
+        "name": "reproEventsJsonl",
+        "streams": [ "Custom-ReproEventsJson" ],
+        "filePatterns": [ "L:\\repro-logs\\*\\*.jsonl" ],
+        "format": "json"
+      }
+    ]
+  },
+  "dataFlows": [
+    {
+      "streams": [ "Custom-ReproEventsJson" ],
+      "destinations": [ "law" ],
+      "transformKql": "source | extend TimeGenerated = iif(isnull(tsUtc), TimeGenerated, tsUtc)",
+      "outputStream": "Custom-ReproEvents_CL"
+    }
+  ]
+}

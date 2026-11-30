@@ -1,0 +1,118 @@
+// Azure DocumentDB cluster (public access off), private endpoint + private DNS, diagnostics,
+// and the connection-string secrets in Key Vault.
+param location string
+param tags object
+param clusterName string
+param adminUser string
+@secure()
+param adminPassword string
+param tier string
+param shardCount int
+param storageSizeGb int
+param haMode string
+param serverVersion string
+param vnetId string
+param peSubnetId string
+param privateDnsZoneName string
+param workspaceId string
+param keyVaultName string
+
+resource cluster 'Microsoft.DocumentDB/mongoClusters@2026-09-01' = {
+  name: clusterName
+  location: location
+  tags: tags
+  properties: {
+    administrator: {
+      userName: adminUser
+      password: adminPassword
+    }
+    serverVersion: empty(serverVersion) ? null : serverVersion
+    compute: { tier: tier }
+    sharding: { shardCount: shardCount }
+    storage: { sizeGb: storageSizeGb }
+    highAvailability: { targetMode: haMode }
+    publicNetworkAccess: 'Disabled'
+  }
+}
+
+resource dnsZone 'Microsoft.Network/privateDnsZones@2024-06-01' = {
+  name: privateDnsZoneName
+  location: 'global'
+  tags: tags
+}
+
+resource dnsLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2024-06-01' = {
+  parent: dnsZone
+  name: 'link-vnet-repro'
+  location: 'global'
+  tags: tags
+  properties: {
+    registrationEnabled: false
+    virtualNetwork: { id: vnetId }
+  }
+}
+
+resource pe 'Microsoft.Network/privateEndpoints@2024-05-01' = {
+  name: 'pe-docdb'
+  location: location
+  tags: tags
+  properties: {
+    subnet: { id: peSubnetId }
+    privateLinkServiceConnections: [
+      {
+        name: 'pe-docdb-conn'
+        properties: {
+          privateLinkServiceId: cluster.id
+          groupIds: [ 'MongoCluster' ]
+        }
+      }
+    ]
+  }
+}
+
+resource peDns 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups@2024-05-01' = {
+  parent: pe
+  name: 'default'
+  properties: {
+    privateDnsZoneConfigs: [
+      {
+        name: 'mongocluster'
+        properties: { privateDnsZoneId: dnsZone.id }
+      }
+    ]
+  }
+}
+
+resource diag 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
+  name: 'diag-to-law-repro'
+  scope: cluster
+  properties: {
+    workspaceId: workspaceId
+    logs: [ { category: 'vCoreMongoRequests', enabled: true } ]
+    metrics: [ { category: 'AllMetrics', enabled: true } ]
+  }
+}
+
+resource kv 'Microsoft.KeyVault/vaults@2023-07-01' existing = {
+  name: keyVaultName
+}
+
+// Portal-style global SRV string with <user>/<password> placeholders.
+var connTemplate = cluster.properties.connectionString
+
+resource secConnTemplate 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
+  parent: kv
+  name: 'docdb-conn-template'
+  properties: { value: connTemplate }
+}
+
+resource secConn 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
+  parent: kv
+  name: 'docdb-conn'
+  properties: {
+    value: replace(replace(connTemplate, '<user>', uriComponent(adminUser)), '<password>', uriComponent(adminPassword))
+  }
+}
+
+output clusterId string = cluster.id
+output clusterName string = cluster.name

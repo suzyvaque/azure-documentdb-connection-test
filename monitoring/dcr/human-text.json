@@ -1,0 +1,32 @@
+{
+  "$comment": "DCR body for the human log (.log). Loaded by infra/modules/monitoring.bicep; destinations are injected there.",
+  "description": "Repro human log: L:\\repro-logs\\{runId}\\*.log -> ReproHuman_CL",
+  "streamDeclarations": {
+    "Custom-ReproHumanText": {
+      "columns": [
+        { "name": "TimeGenerated", "type": "datetime" },
+        { "name": "RawData", "type": "string" },
+        { "name": "FilePath", "type": "string" },
+        { "name": "Computer", "type": "string" }
+      ]
+    }
+  },
+  "dataSources": {
+    "logFiles": [
+      {
+        "name": "reproHumanLog",
+        "streams": [ "Custom-ReproHumanText" ],
+        "filePatterns": [ "L:\\repro-logs\\*\\*.log" ],
+        "format": "text"
+      }
+    ]
+  },
+  "dataFlows": [
+    {
+      "streams": [ "Custom-ReproHumanText" ],
+      "destinations": [ "law" ],
+      "transformKql": "source | extend RunId = tostring(split(FilePath, '\\\\')[2]) | parse RawData with TsKst:string ' KST [' Test:string '] [' Vm:string '] [' Level:string '] ' Message:string",
+      "outputStream": "Custom-ReproHuman_CL"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "suffix": { "value": "<suffix>" },
+    "adminObjectId": { "value": "<adminObjectId>" },
+    "loadVmCount": { "value": 2 },
+    "probeVmSize": { "value": "Standard_D4s_v5" },
+    "loadVmSize": { "value": "Standard_D16s_v5" },
+    "docdbTier": { "value": "M80" },
+    "docdbShardCount": { "value": 2 },
+    "docdbStorageSizeGb": { "value": 512 },
+    "docdbHaMode": { "value": "ZoneRedundantPreferred" },
+    "docdbServerVersion": { "value": "" },
+    "bastionSku": { "value": "Developer" },
+    "repoBranch": { "value": "test" }
+  }
+}
