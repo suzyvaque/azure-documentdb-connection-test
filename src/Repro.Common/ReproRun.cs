@@ -23,9 +23,9 @@ public sealed class ReproRun : IAsyncDisposable
     private readonly RunningMarker _marker;
     private bool _footerWritten;
 
-    public ReproRun(string test, string profile, string? logRoot = null)
+    public ReproRun(string test, string profile, string? logRoot = null, string? runId = null)
     {
-        Ctx = RunContext.Create(test, profile, logRoot);
+        Ctx = RunContext.Create(test, profile, logRoot, runId);
         Log = new ReproLog(Ctx);
         _marker = new RunningMarker(Ctx.LogRoot, Ctx.RunId);
         Console.CancelKeyPress += (_, e) =>

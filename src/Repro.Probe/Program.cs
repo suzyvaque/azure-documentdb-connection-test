@@ -20,7 +20,7 @@ public static class Program
         Repro.Probe - T0 baseline / T1 idle drop (runs on vm-probe)
 
           t0  [--once] [--count N] [--interval-sec 60] [--window-min 15] [--duration-min 0]
-              [--variant fresh|aged] [--profile bp|customer] [--baseline-p50-ms X] [--load-vm-count N]
+              [--variant fresh|aged] [--profile bp|customer] [--baseline-p50-ms X] [--load-vm-count N] [--run-id ID]
               One connection at a time; times DNS, TCP, TLS, hello, SASL, first query separately.
 
           t1  [--idle-min 4,5,10,30,60] [--profiles bp,customer] [--repeat 1] [--variant fresh]
@@ -62,13 +62,14 @@ public static class Program
         var profile = ClientProfile.Parse(a.Str("profile", "bp"));
         var baselineArg = a.Dbl("baseline-p50-ms", 0);
         var loadVms = a.Int("load-vm-count", EnvInt("REPRO_LOAD_VM_COUNT"));
+        var runId = a.StrOrNull("run-id");
         a.EnsureAllUsed();
 
         var conn = await ConnectionSource.ResolveAsync();
         var settings = profile.BuildSettings(conn);
         var seeded = await SeededCountAsync(conn, variant);
 
-        await using var run = new ReproRun("T0", profile.Name);
+        await using var run = new ReproRun("T0", profile.Name, runId: runId);
         await run.HeaderAsync($"{Names.Database}.{Names.Input(variant)}",
             a.All.Concat(ClientProfile.Describe(settings)).Append(new("seeded", seeded.ToString())), loadVms);
 
