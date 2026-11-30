@@ -21,18 +21,18 @@ resource cluster 'Microsoft.DocumentDB/mongoClusters@2026-09-01' = {
   name: clusterName
   location: location
   tags: tags
-  properties: {
+  // serverVersion is omitted when empty (the API rejects null) so the service picks the latest.
+  properties: union({
     administrator: {
       userName: adminUser
       password: adminPassword
     }
-    serverVersion: empty(serverVersion) ? null : serverVersion
     compute: { tier: tier }
     sharding: { shardCount: shardCount }
     storage: { sizeGb: storageSizeGb }
     highAvailability: { targetMode: haMode }
     publicNetworkAccess: 'Disabled'
-  }
+  }, empty(serverVersion) ? {} : { serverVersion: serverVersion })
 }
 
 resource dnsZone 'Microsoft.Network/privateDnsZones@2024-06-01' = {
