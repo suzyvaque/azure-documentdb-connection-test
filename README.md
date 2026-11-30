@@ -3,6 +3,8 @@
 > [!WARNING]
 > **COST WARNING.** The test environment deploys an Azure DocumentDB **M80 (32 vCore / 128 GiB) cluster with 2 shards and High Availability** (compute is billed for every shard and its HA replica), plus up to several D16s_v5 VMs, Azure Bastion, NAT Gateway and Azure Managed Grafana (Standard). This costs a lot **per hour** whether or not a test is running. Check the Azure pricing calculator before deploying.
 >
+> **Between test sessions:** `./scripts/pause.ps1` deallocates all VMs and scales the cluster down (HA off, lowest tier). `./scripts/resume.ps1` brings it back. See [Pause / resume](#pause--resume-cost-saving).
+>
 > **Cleanup when you are done:**
 > 1. Stop any running test (`Ctrl+C` on the VMs) and copy what you need from `L:\repro-logs\` and Log Analytics.
 > 2. Run `./scripts/destroy.ps1` (deletes the whole resource group `rg-docdb-repro-krc`).
@@ -75,7 +77,8 @@ The real value is stored only in Key Vault (`kv-repro-<suffix>`) or the `MONGO_C
 legacy/2026-06-initial/   old README + metrics script (unchanged)
 infra/                    Bicep (main.bicep + modules), parameters.example.json
 src/                      .NET 8: Repro.Common, Repro.Probe, Repro.Load, Repro.Aging
-scripts/                  deploy.ps1, destroy.ps1, collect-netstats.ps1, set-portrange.ps1 (+ revert), scan-staged.ps1
+scripts/                  deploy, destroy, pause, resume, add-load-vm, vm-setup (CSE), set/revert-portrange,
+                          collect-netstats, precommit-scan, common helpers
 monitoring/               dcr/*.json, kql/*.kql, grafana/dashboards/*.json
 docs/                     results-template.md
 results/                  raw/ is git-ignored; only scrubbed summaries are committed
@@ -83,13 +86,41 @@ results/                  raw/ is git-ignored; only scrubbed summaries are commi
 
 ## How to run (draft)
 
-1. **Prerequisites**: Azure CLI (logged in), Bicep, PowerShell 7, permission to create resources and role assignments in the target subscription, M80 quota in Korea Central.
-2. **Parameters**: copy `infra/parameters.example.json` to `infra/parameters.local.json` (git-ignored) and fill in real values (admin password, your object ID for Grafana Admin, load VM count, auto-shutdown).
-3. **Deploy**: `./scripts/deploy.ps1` — checks quota, runs `what-if`, asks for confirmation, deploys, then imports Grafana dashboards (substituting placeholder IDs at import time).
-4. **Connectivity check** (via Bastion on `vm-probe`): `nslookup` of the global host must return a private IP; then a single T0 probe.
+1. **Prerequisites**: Azure CLI (logged in to the lab tenant), Bicep (`az bicep install`), Windows PowerShell 5.1+ or PowerShell 7, gitleaks (`winget install Gitleaks.Gitleaks`), permission to create resources and role assignments in the target subscription, DocumentDB M80 and DSv5 vCPU quota in Korea Central.
+2. **One-time local setup** (all of these files are git-ignored):
+   - `git config core.hooksPath .githooks` (enables the public-repo scan hooks)
+   - copy `.scan-denylist.example` → `.scan-denylist.local` and add the real customer-side values
+   - copy `repro.env.example` → `repro.env` (tenant ID, subscription ID); scripts refuse to run in any other tenant
+   - copy `infra/parameters.example.json` → `infra/parameters.local.json` (suffix, your object ID for Grafana Admin, `loadVmCount`, sizes). **No passwords in this file**: the repo folder may be synced to OneDrive. On first use, `deploy.ps1` generates the DocumentDB and VM admin passwords, stores them DPAPI-encrypted in `%LOCALAPPDATA%\docdb-repro\secrets.clixml`, and passes them through a temporary file in `%TEMP%` that is deleted right after. After deploy they are also in Key Vault.
+3. **Deploy**: `./scripts/deploy.ps1 -WhatIfOnly` first (pre-checks + what-if; nothing is created). Then `./scripts/deploy.ps1` registers providers, checks vCPU quota / VM SKUs / cluster name, runs what-if, asks you to type `DEPLOY`, deploys, prints the portal connection-string options and imports the Grafana dashboards (placeholder IDs are substituted at import time).
+   - DocumentDB vCore quota cannot be queried via API in every subscription; the pre-check prints what is needed and the deployment fails clearly if quota is missing.
+4. **Connectivity check** (Bastion → `vm-probe`): `nslookup <cluster>.global.<documentdb-host-suffix>` must return an address from `snet-pe`; then a single T0 probe.
 5. **Run tests**: see per-test commands in `src/` (added in later commits). Logs go to `L:\repro-logs\{runId}\` as `.jsonl` (machine) and `.log` (human); Azure Monitor Agent ships them to Log Analytics.
-6. **Results**: fill `docs/results-template.md` with H1–H4 verdicts.
-7. **Destroy**: `./scripts/destroy.ps1`.
+6. **Results**: fill `docs/results-template.md` with H1–H4 verdicts. Replace lab-generated values (VM private IPs, cluster name) with `<lab-ip>` / `<lab-cluster>`.
+7. **Destroy**: `./scripts/destroy.ps1` (type the RG name to confirm; `-PurgeKeyVault` to free the vault name).
+
+### Network notes
+
+- `snet-client` NSG denies all inbound **except RDP (3389) from Bastion**: `168.63.129.16` for the Developer SKU, `AzureBastionSubnet` for Basic. Without this rule Bastion cannot reach the VMs.
+- Outbound from the VMs goes through the NAT Gateway (package downloads, Key Vault, Azure Monitor). DocumentDB traffic goes through the private endpoint, not through NAT.
+- No auto-shutdown on any VM, and Windows automatic updates are off, so long runs are not interrupted. Use pause/resume instead.
+
+## Pause / resume (cost saving)
+
+| Script | What it does |
+|---|---|
+| `./scripts/pause.ps1 [-WhatIf] [-Force]` | Refuses if `L:\repro-logs\RUNNING` exists on any VM (unless `-Force`). Saves the cluster config and VM list to `.state/pause-state.local.json`. Deallocates **all** VMs tagged `purpose=conn-timeout-repro` in parallel, disables HA, then scales compute to the lowest tier the cluster accepts (tries M10 first, falls back upward). Shard count and storage cannot be reduced and stay as they are. |
+| `./scripts/resume.ps1 [-WhatIf]` | Restores the saved tier (expected M80), then HA (defaults: M80 + HA on if no state file). Starts all tagged VMs and runs one T0 probe from `vm-probe` as a health check. |
+
+- Both scripts are idempotent, never touch data or collections, never delete resources, discover VMs by tag (no hard-coded list), and log to the console and to `L:\repro-logs\ops\` on running VMs.
+- **The cluster was rescaled/restarted after a resume: do not compare T1/T2/T4 results across a pause.**
+- `deploy.ps1` refuses to run while paused (re-applying `main.bicep` would scale the cluster back up).
+
+### Adding load VMs
+
+`./scripts/add-load-vm.ps1 -Count <n> [-WhatIf]` deploys **only** `infra/modules/vm.bicep` (never `main.bicep`). It then checks each new VM and prints a checklist: tag, subnet, no public IP, no auto-shutdown, `L:` disk, .NET 8 SDK, Git, repo on `test`, Key Vault secret read, AMA plus the same DCRs, same TCP dynamic port range as the other load VMs, and clock offset recorded. If the lab is paused, the new VM is left deallocated; run `resume.ps1` before testing. New VMs appear automatically in pause/resume and in Grafana. Every run header records `loadVmCount`.
+
+- Default `loadVmCount` is 2 (Standard_D16s_v5). Scale to 4 only if a T4 burst level cannot reach its target new-connections/s, or if the T3 aging write rate is limited by client CPU (> 70%) rather than by the server. The T4 "Burst result" line logs achieved vs target rate so this is visible.
 
 ## Logging and monitoring (non-interference)
 
@@ -100,4 +131,16 @@ results/                  raw/ is git-ignored; only scrubbed summaries are commi
 
 ## Public-repo rules
 
-This repository is **public**. No customer/company names, subscription/tenant IDs, real cluster or host names, object IDs, private IPs or e-mails in committed files, commit messages or branch names. Real values live only in git-ignored files (`infra/parameters.local.json`, `*.env`, `appsettings.*.local.json`). Run `./scripts/scan-staged.ps1` before every commit.
+This repository is **public**. No customer/company names, subscription/tenant IDs, real cluster or host names, object IDs, private IPs or e-mails in committed files, commit messages or branch names. Real values live only in git-ignored files (`repro.env`, `infra/parameters.local.json`, `*.env`, `appsettings.*.local.json`, `.scan-denylist.local`, `.state/`).
+
+The `pre-commit` and `commit-msg` hooks (`.githooks/`, implemented in `scripts/precommit-scan.ps1`) block a commit when they find:
+
+| Rule | Blocks |
+|---|---|
+| `denylist` | any literal from git-ignored `.scan-denylist.local` (case-insensitive) in staged lines, paths, branch name or commit message |
+| `cred-uri` | a Mongo connection string with inline `user:password@` |
+| `cluster-host` | a concrete `<name>[.global]` DocumentDB host (the `privatelink` zone name and `<placeholders>` are allowed) |
+| `guid` | any GUID not in `.scan-allowlist` (built-in role IDs + zero GUID only) |
+| `gitleaks` | gitleaks default secret rules |
+
+Allowed as-is: the lab address space `10.50.0.0/16` and its subnets, the Private DNS zone name, built-in role definition GUIDs (each commented with its role name), and placeholders such as `<cluster>`, `<user>`, `<password>`, `<subscriptionId>`. The hooks print the rule and location only, never the matched value. Lab-generated values (VM private IPs, the lab cluster name) are not customer data, but committed result summaries replace them with `<lab-ip>` / `<lab-cluster>`.
