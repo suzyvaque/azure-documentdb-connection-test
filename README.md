@@ -95,7 +95,7 @@ results/                  raw/ is git-ignored; only scrubbed summaries are commi
 3. **Deploy**: `./scripts/deploy.ps1 -WhatIfOnly` first (pre-checks + what-if; nothing is created). Then `./scripts/deploy.ps1` registers providers, checks vCPU quota / VM SKUs / cluster name, runs what-if, asks you to type `DEPLOY`, deploys, prints the portal connection-string options and imports the Grafana dashboards (placeholder IDs are substituted at import time).
    - DocumentDB vCore quota cannot be queried via API in every subscription; the pre-check prints what is needed and the deployment fails clearly if quota is missing.
 4. **Connectivity check** (Bastion → `vm-probe`): `nslookup <cluster>.global.<documentdb-host-suffix>` must return an address from `snet-pe`; then a single T0 probe.
-5. **Run tests**: see per-test commands in `src/` (added in later commits). Logs go to `L:\repro-logs\{runId}\` as `.jsonl` (machine) and `.log` (human); Azure Monitor Agent ships them to Log Analytics.
+5. **Run tests**: see [Test commands](#test-commands). Logs go to `L:\repro-logs\{runId}\` as `.jsonl` (machine) and `.log` (human); Azure Monitor Agent ships them to Log Analytics.
 6. **Results**: fill `docs/results-template.md` with H1–H4 verdicts. Replace lab-generated values (VM private IPs, cluster name) with `<lab-ip>` / `<lab-cluster>`.
 7. **Destroy**: `./scripts/destroy.ps1` (type the RG name to confirm; `-PurgeKeyVault` to free the vault name).
 
@@ -111,7 +111,7 @@ results/                  raw/ is git-ignored; only scrubbed summaries are commi
 
 | Script | What it does |
 |---|---|
-| `./scripts/pause.ps1 [-WhatIf] [-Force]` | Refuses if `L:\repro-logs\RUNNING` exists on any VM (unless `-Force`). Saves the cluster config and VM list to `.state/pause-state.local.json`. Deallocates **all** VMs tagged `purpose=conn-timeout-repro` in parallel, disables HA, then scales compute to the lowest tier the cluster accepts (tries M10 first, falls back upward). Shard count and storage cannot be reduced and stay as they are. |
+| `./scripts/pause.ps1 [-WhatIf] [-Force]` | Refuses if any `L:\repro-logs\RUNNING-{runId}` marker exists on a VM (unless `-Force`). Saves the cluster config and VM list to `.state/pause-state.local.json`. Deallocates **all** VMs tagged `purpose=conn-timeout-repro` in parallel, disables HA, then scales compute to the lowest tier the cluster accepts (tries M10 first, falls back upward). Shard count and storage cannot be reduced and stay as they are. |
 | `./scripts/resume.ps1 [-WhatIf]` | Restores the saved tier (expected M80), then HA (defaults: M80 + HA on if no state file). Starts all tagged VMs and runs one T0 probe from `vm-probe` as a health check. |
 
 - Both scripts are idempotent, never touch data or collections, never delete resources, discover VMs by tag (no hard-coded list), and log to the console and to `L:\repro-logs\ops\` on running VMs.
@@ -123,6 +123,36 @@ results/                  raw/ is git-ignored; only scrubbed summaries are commi
 `./scripts/add-load-vm.ps1 -Count <n> [-WhatIf]` deploys **only** `infra/modules/vm.bicep` (never `main.bicep`). It then checks each new VM and prints a checklist: tag, subnet, no public IP, no auto-shutdown, `L:` disk, .NET 8 SDK, Git, repo on `test`, Key Vault secret read, AMA plus the same DCRs, same TCP dynamic port range as the other load VMs, and clock offset recorded. If the lab is paused, the new VM is left deallocated; run `resume.ps1` before testing. New VMs appear automatically in pause/resume and in Grafana. Every run header records `loadVmCount`.
 
 - Default `loadVmCount` is 2 (Standard_D16s_v5). Scale to 4 only if a T4 burst level cannot reach its target new-connections/s, or if the T3 aging write rate is limited by client CPU (> 70%) rather than by the server. The T4 "Burst result" line logs achieved vs target rate so this is visible.
+
+## Test commands
+
+Run on the VMs from `C:\repro` (`git pull` first). The connection string comes from Key Vault through the VM's managed identity (`REPRO_KV_NAME`, set by `vm-setup.ps1`), or from `MONGO_CONN`. It is never logged. Every run writes a `RUNNING-{runId}` marker (so `pause.ps1` refuses to pause) and a header with `region`, `loadVmCount` and the clock offset.
+
+```powershell
+# once: create, shard ({ReqId: hashed}) and index the aged/fresh collections, then seed them
+dotnet run -c Release --project src\Repro.Aging -- setup
+dotnet run -c Release --project src\Repro.Aging -- seed --variant aged  --count 20000
+dotnet run -c Release --project src\Repro.Aging -- seed --variant fresh --count 20000
+
+# T0 baseline (vm-probe): one probe per minute; DNS / TCP / TLS / hello / SASL / first query timed separately
+dotnet run -c Release --project src\Repro.Probe -- t0 --profile bp
+dotnet run -c Release --project src\Repro.Probe -- t0 --once            # health check (used by resume.ps1)
+
+# T1 idle drop (vm-probe): all idle lengths and both profiles run concurrently
+dotnet run -c Release --project src\Repro.Probe -- t1 --idle-min 4,5,10,30,60 --profiles bp,customer
+
+# T2 accumulation (one vm-load): compare --dispose false / true; run collect-netstats.ps1 alongside
+dotnet run -c Release --project src\Repro.Load -- t2 --slots 176 --dispose false --profile customer --load-vm-count 2
+
+# T3 degradation: churn on one VM, checkpoints on another
+dotnet run -c Release --project src\Repro.Aging -- churn --variant aged --duration-min 480
+dotnet run -c Release --project src\Repro.Load  -- t3 --checkpoint-min 30 --burst 50 --load-vm-count 2
+
+# T4 Monday burst (every vm-load, same --start-at; rates are TOTAL targets split by --load-vm-count)
+dotnet run -c Release --project src\Repro.Load -- t4 --idle-hours 12 --rates 50,100,170,300 --load-vm-count 2 --start-at 2026-12-07T00:00:00Z
+```
+
+`REPRODUCED` is only used for the target symptom: `MongoConnectionException` / `EndOfStreamException` / socket or IO errors, or the 30 s connect timeout. Other failures (DNS NXDOMAIN, auth, config) make a run `INCONCLUSIVE`. Unit checks: `dotnet test src\Repro.Tests`.
 
 ## Logging and monitoring (non-interference)
 
