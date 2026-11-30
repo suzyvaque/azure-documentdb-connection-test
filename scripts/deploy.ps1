@@ -54,7 +54,7 @@ function Import-GrafanaDashboards {
         $tmp = Join-Path ([IO.Path]::GetTempPath()) ("dash-{0}.json" -f [guid]::NewGuid().ToString('N'))
         try {
             [IO.File]::WriteAllText($tmp, $json, (New-Object Text.UTF8Encoding $false))
-            Invoke-Az @('grafana', 'dashboard', 'import', '-g', $rg, '-n', $grafana, '--definition', "@$tmp", '--overwrite', 'true') | Out-Null
+            Invoke-Az @('grafana', 'dashboard', 'import', '-g', $rg, '-n', $grafana, '--definition', $tmp, '--overwrite', 'true') | Out-Null
             Write-OpsLog -Message "Imported Grafana dashboard $($f.Name)."
         }
         finally { Remove-Item $tmp -ErrorAction SilentlyContinue }
