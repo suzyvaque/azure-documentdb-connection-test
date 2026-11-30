@@ -109,12 +109,15 @@ module monitoring 'modules/monitoring.bicep' = {
 module keyvault 'modules/keyvault.bicep' = {
   scope: rg
   name: 'keyvault'
+  dependsOn: [ network ]
   params: {
     location: location
     tags: tags
     name: keyVaultName
     docdbAdminPassword: docdbAdminPassword
     vmAdminPassword: vmAdminPassword
+    vnetId: vnetId
+    peSubnetId: peSubnetId
   }
 }
 
