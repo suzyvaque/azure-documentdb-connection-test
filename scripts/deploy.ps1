@@ -87,8 +87,13 @@ foreach ($ns in $providers) {
 Write-OpsLog -Message "Pre-checks for $loc : DocumentDB $tier x $shards shards (HA $ha), vm-probe + $loadCount load VMs."
 $failed = $false
 
-# VM vCPU quota (D4s_v5 and D16s_v5 are both in the DSv5 family)
+# VM vCPU quota (D4s_v5 and D16s_v5 are both in the DSv5 family). VMs already in the RG are in currentValue.
 $need = 4 + 16 * $loadCount
+$have = Invoke-Az -AllowFail @('vm', 'list', '-g', $rg, '--query', '[].hardwareProfile.vmSize')
+if ($have -and -not ($have | Where-Object { $_.PSObject.Properties['Failed'] })) {
+    $need -= (@($have) | ForEach-Object { if ($_ -match '^Standard_D(\d+)') { [int]$Matches[1] } } | Measure-Object -Sum).Sum
+    if ($need -lt 0) { $need = 0 }
+}
 $usage = Invoke-Az @('vm', 'list-usage', '-l', $loc)
 foreach ($fam in @(@{ n = 'standardDSv5Family'; need = $need }, @{ n = 'cores'; need = $need })) {
     $u = $usage | Where-Object { $_.name.value -eq $fam.n }
