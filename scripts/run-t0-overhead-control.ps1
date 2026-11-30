@@ -5,11 +5,11 @@
 .DESCRIPTION
     Runs ON vm-probe (as SYSTEM/Administrator). Interleaved blocks cancel time drift:
         OFF(150) -> ON(150) -> OFF(150) -> ON(150)      (defaults: -PerArm 300 -BlockSize 150 -IntervalSec 10)
-    OFF = Azure Monitor Agent service stopped; ON = AMA running with the DCRs. In BOTH arms Repro.Probe still
+    OFF = Azure Monitor Agent disabled (extension handler "disable"); ON = AMA enabled with the DCRs. In BOTH arms Repro.Probe still
     writes its local JSONL + human log (the normal test path) - only shipping differs.
     Each block is a separate T0 run (sequential probes, new connection per probe, profile bp) with
     runId {ctrlId}-b{n}-{off|on}. The first -WarmupExclude probes after each switch are logged but excluded.
-    AMA state is verified before and after every block; AMA is ALWAYS restarted at the end (even on failure).
+    AMA state (agent processes) is verified before and after every block; AMA is ALWAYS re-enabled at the end (even on failure).
 
     Result line (human log, level RESULT):
       Logging overhead: total p50 OFF x ms vs ON y ms (diff d ms, pct%), p99 OFF x vs ON y (pct%) -> NEGLIGIBLE|NOT NEGLIGIBLE
@@ -105,15 +105,24 @@ function Pct([double[]]$v, [double]$p) {
 }
 function F($x) { if ($null -eq $x) { '-' } else { ([double]$x).ToString('0.0', [Globalization.CultureInfo]::InvariantCulture) } }
 
-$ama = Get-Service | Where-Object { $_.Name -eq 'AzureMonitorAgent' -or $_.DisplayName -like '*Azure Monitor Agent*' } | Select-Object -First 1
-if (-not $ama) { Log FAIL 'Azure Monitor Agent service not found; cannot run the control.'; Remove-Item $marker -ErrorAction SilentlyContinue; exit 1 }
+$amaDir = Get-ChildItem 'C:\Packages\Plugins\Microsoft.Azure.Monitor.AzureMonitorWindowsAgent' -Directory -ErrorAction SilentlyContinue | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+if (-not $amaDir -or -not (Test-Path (Join-Path $amaDir.FullName 'AzureMonitorAgentExtension.exe'))) { Log FAIL 'Azure Monitor Agent extension handler not found; cannot run the control.'; Remove-Item $marker -ErrorAction SilentlyContinue; exit 1 }
+$amaProcs = 'MonAgentCore', 'MonAgentHost', 'MonAgentLauncher', 'MonAgentManager', 'fluent-bit'
+
+# AMA on Windows is not a Windows service: its processes are supervised by the extension, so it is stopped/started
+# with the handler's own 'disable' / 'enable' commands. State = whether the agent processes are running.
+function Get-AmaState { if (Get-Process -Name $amaProcs -ErrorAction SilentlyContinue) { 'Running' } else { 'Stopped' } }
 
 function Set-Ama([string]$Want) {
-    if ($Want -eq 'OFF') { Stop-Service -Name $ama.Name -Force -ErrorAction Stop; $target = 'Stopped' }
-    else { Start-Service -Name $ama.Name -ErrorAction Stop; $target = 'Running' }
-    $deadline = (Get-Date).AddMinutes(2)
-    do { Start-Sleep 2; $st = (Get-Service -Name $ama.Name).Status } while ($st -ne $target -and (Get-Date) -lt $deadline)
-    return [string]$st
+    $target = if ($Want -eq 'OFF') { 'Stopped' } else { 'Running' }
+    if ((Get-AmaState) -ne $target) {
+        Push-Location $amaDir.FullName
+        try { & .\AzureMonitorAgentExtension.exe $(if ($Want -eq 'OFF') { 'disable' } else { 'enable' }) *>&1 | Out-Null }
+        finally { Pop-Location }
+    }
+    $deadline = (Get-Date).AddMinutes(4)
+    while ((Get-AmaState) -ne $target -and (Get-Date) -lt $deadline) { Start-Sleep 3 }
+    return Get-AmaState
 }
 
 $exitCode = 0
@@ -122,7 +131,7 @@ try {
     $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine')
     foreach ($k in 'REPRO_KV_NAME', 'REPRO_VM_ROLE') { Set-Item "env:$k" ([Environment]::GetEnvironmentVariable($k, 'Machine')) }
     $env:REPRO_LOG_ROOT = $LogRoot
-    Log INFO ("=== T0CTRL START runId={0} profile=bp driver=3.11.1 target=octagon_test.calc_input_fresh params=intervalSec={1},perArm={2},blockSize={3},warmupExclude={4},amaService={5} ===" -f $ctrlId, $IntervalSec, $PerArm, $BlockSize, $WarmupExclude, $ama.Name)
+    Log INFO ("=== T0CTRL START runId={0} profile=bp driver=3.11.1 target=octagon_test.calc_input_fresh params=intervalSec={1},perArm={2},blockSize={3},warmupExclude={4},amaExtension={5} ===" -f $ctrlId, $IntervalSec, $PerArm, $BlockSize, $WarmupExclude, $amaDir.Name)
 
     Push-Location $RepoDir
     $build = & dotnet build src\Repro.Probe -c Release -nologo -v q 2>&1
@@ -136,11 +145,11 @@ try {
         $n++
         $want = if ($arm -eq 'OFF') { 'Stopped' } else { 'Running' }
         $st = Set-Ama $arm
-        if ($st -ne $want) { throw "AMA service is '$st' but block $n needs '$want'." }
+        if ($st -ne $want) { throw "AMA is '$st' but block $n needs '$want'." }
         $runId = '{0}-b{1}-{2}' -f $ctrlId, $n, $arm.ToLower()
-        Log INFO ("Block {0}/{1} ({2}): AMA service {3} verified. Running {4} probes every {5} s as {6}." -f $n, $order.Count, $arm, $st, $BlockSize, $IntervalSec, $runId)
+        Log INFO ("Block {0}/{1} ({2}): AMA {3} verified. Running {4} probes every {5} s as {6}." -f $n, $order.Count, $arm, $st, $BlockSize, $IntervalSec, $runId)
         & $exe t0 --count $BlockSize --interval-sec $IntervalSec --profile bp --run-id $runId --window-min 100000 | Out-Null
-        $after = [string](Get-Service -Name $ama.Name).Status
+        $after = Get-AmaState
         $valid = ($after -eq $want)
         if (-not $valid) { Log WARN "Block $n ($arm): AMA changed to '$after' during the block; block excluded." }
         $blocks += [pscustomobject]@{ n = $n; arm = $arm; runId = $runId; valid = $valid }
@@ -153,7 +162,7 @@ catch {
 }
 finally {
     try { $st = Set-Ama 'ON' } catch { $st = "error: $($_.Exception.Message)" }
-    Log $(if ($st -eq 'Running') { 'INFO' } else { 'FAIL' }) "AMA restarted at the end: service $st."
+    Log $(if ($st -eq 'Running') { 'INFO' } else { 'FAIL' }) "AMA re-enabled at the end: agent $st."
 }
 
 # ------------------------------------------------------------------ analysis
