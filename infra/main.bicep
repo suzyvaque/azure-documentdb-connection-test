@@ -59,6 +59,19 @@ var clusterName = 'docdb-repro-${suffix}'
 var keyVaultName = 'kv-repro-${suffix}'
 var grafanaName = 'amg-repro-${suffix}'
 
+// Deterministic IDs (instead of module outputs) so that what-if can show every resource.
+var rgId = '/subscriptions/${subscription().subscriptionId}/resourceGroups/${resourceGroupName}'
+var vnetId = '${rgId}/providers/Microsoft.Network/virtualNetworks/vnet-repro'
+var peSubnetId = '${vnetId}/subnets/snet-pe'
+var clientSubnetId = '${vnetId}/subnets/snet-client'
+var bastionSubnetId = '${vnetId}/subnets/AzureBastionSubnet'
+var workspaceId = '${rgId}/providers/Microsoft.OperationalInsights/workspaces/law-repro'
+var dcrIds = [
+  '${rgId}/providers/Microsoft.Insights/dataCollectionRules/dcr-repro-events'
+  '${rgId}/providers/Microsoft.Insights/dataCollectionRules/dcr-repro-human'
+  '${rgId}/providers/Microsoft.Insights/dataCollectionRules/dcr-repro-perf'
+]
+
 resource rg 'Microsoft.Resources/resourceGroups@2024-03-01' = {
   name: resourceGroupName
   location: location
@@ -103,6 +116,7 @@ module keyvault 'modules/keyvault.bicep' = {
 module docdb 'modules/docdb.bicep' = {
   scope: rg
   name: 'docdb'
+  dependsOn: [ network, monitoring, keyvault ]
   params: {
     location: location
     tags: tags
@@ -114,28 +128,29 @@ module docdb 'modules/docdb.bicep' = {
     storageSizeGb: docdbStorageSizeGb
     haMode: docdbHaMode
     serverVersion: docdbServerVersion
-    vnetId: network.outputs.vnetId
-    peSubnetId: network.outputs.peSubnetId
+    vnetId: vnetId
+    peSubnetId: peSubnetId
     privateDnsZoneName: privateDnsZoneName
-    workspaceId: monitoring.outputs.workspaceId
-    keyVaultName: keyvault.outputs.name
+    workspaceId: workspaceId
+    keyVaultName: keyVaultName
   }
 }
 
 module vmProbe 'modules/vm.bicep' = {
   scope: rg
   name: 'vm-probe'
+  dependsOn: [ network, monitoring, keyvault ]
   params: {
     location: location
     tags: tags
     vmName: 'vm-probe'
     role: 'probe'
     vmSize: probeVmSize
-    subnetId: network.outputs.clientSubnetId
+    subnetId: clientSubnetId
     adminUser: vmAdminUser
     adminPassword: vmAdminPassword
-    keyVaultName: keyvault.outputs.name
-    dcrIds: monitoring.outputs.dcrIds
+    keyVaultName: keyVaultName
+    dcrIds: dcrIds
     repoUrl: repoUrl
     repoBranch: repoBranch
     setupScriptUrl: setupScriptUrl
@@ -145,17 +160,18 @@ module vmProbe 'modules/vm.bicep' = {
 module vmLoad 'modules/vm.bicep' = [for i in range(1, loadVmCount): {
   scope: rg
   name: 'vm-load-${padLeft(i, 2, '0')}'
+  dependsOn: [ network, monitoring, keyvault ]
   params: {
     location: location
     tags: tags
     vmName: 'vm-load-${padLeft(i, 2, '0')}'
     role: 'load'
     vmSize: loadVmSize
-    subnetId: network.outputs.clientSubnetId
+    subnetId: clientSubnetId
     adminUser: vmAdminUser
     adminPassword: vmAdminPassword
-    keyVaultName: keyvault.outputs.name
-    dcrIds: monitoring.outputs.dcrIds
+    keyVaultName: keyVaultName
+    dcrIds: dcrIds
     repoUrl: repoUrl
     repoBranch: repoBranch
     setupScriptUrl: setupScriptUrl
@@ -165,30 +181,32 @@ module vmLoad 'modules/vm.bicep' = [for i in range(1, loadVmCount): {
 module bastion 'modules/bastion.bicep' = {
   scope: rg
   name: 'bastion'
+  dependsOn: [ network ]
   params: {
     location: location
     tags: tags
     sku: bastionSku
-    vnetId: network.outputs.vnetId
-    bastionSubnetId: network.outputs.bastionSubnetId
+    vnetId: vnetId
+    bastionSubnetId: bastionSubnetId
   }
 }
 
 module grafana 'modules/grafana.bicep' = {
   scope: rg
   name: 'grafana'
+  dependsOn: [ monitoring ]
   params: {
     location: location
     tags: tags
     name: grafanaName
-    workspaceId: monitoring.outputs.workspaceId
+    workspaceId: workspaceId
     adminObjectId: adminObjectId
   }
 }
 
 output resourceGroupName string = rg.name
 output clusterName string = docdb.outputs.clusterName
-output keyVaultName string = keyvault.outputs.name
+output keyVaultName string = keyVaultName
 output workspaceName string = monitoring.outputs.workspaceName
 output grafanaName string = grafana.outputs.name
 output grafanaEndpoint string = grafana.outputs.endpoint
