@@ -69,7 +69,7 @@ Use the portal's **global SRV** connection string (scheme `mongodb` + `+srv`), o
 
 The real value is stored only in Key Vault (`kv-repro-<suffix>`) or the `MONGO_CONN` environment variable on the VMs — never in this repo. If the portal's options differ from the example above, the portal wins; differences are noted here:
 
-- _(to be filled after deploy)_
+- Checked after the first deploy (West US 2 lab, API 2026-09-01): the portal's `GlobalReadWrite` and `Self` strings use exactly the options above. No difference.
 
 ## Repository layout
 
