@@ -159,7 +159,8 @@ dotnet run -c Release --project src\Repro.Load -- t4 --idle-hours 12 --rates 50,
 - The test path writes to a bounded in-memory channel; one background writer flushes to local files. When full, events are dropped and counted — the test is never blocked.
 - Test processes never send logs over the network; only Azure Monitor Agent ships local files (`ReproEvents_CL`, `ReproHuman_CL`) plus Windows perf counters.
 - Grafana reads only Azure Monitor metrics and Log Analytics; it never connects to DocumentDB.
-- A control run of T0 with AMA stopped vs running quantifies logging overhead.
+- A control run of T0 with AMA stopped vs running quantifies logging overhead: `./scripts/run-t0-overhead-control.ps1 -LaunchOnVm` (blocks OFF→ON→OFF→ON, 150 probes every 10 s each, first 5 after each switch excluded; AMA is always restarted). It ends with `Logging overhead: ... -> NEGLIGIBLE|NOT NEGLIGIBLE`; NEGLIGIBLE = (p50 diff < 1 ms or < 5 %) and p99 diff < 10 %. Check progress with `-Status`.
+- Grafana dashboards (`monitoring/grafana/dashboards/`, imported by `deploy.ps1` or `deploy.ps1 -DashboardsOnly`): 1 Overview (DocumentDB metrics, VM perf, runs), 2 Connection phases (T0/T4), 3 Per-test views (T1–T4 + control), 4 Human log. All have `test` / `runId` / `vm` variables (queries, not static lists). Reusable KQL is in `monitoring/kql/`.
 
 ## Public-repo rules
 
