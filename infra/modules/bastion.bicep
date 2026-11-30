@@ -1,7 +1,7 @@
-// Azure Bastion: Developer SKU (no public IP, shared infra) or Basic (dedicated, AzureBastionSubnet).
+// Azure Bastion: Developer SKU (no public IP, shared infra) or Basic (dedicated, AzureBastionSubnet, public IP).
 param location string
 param tags object
-@allowed([ 'Developer', 'Basic' ])
+@allowed([ 'Developer', 'Basic', 'None' ])
 param sku string
 param vnetId string
 param bastionSubnetId string

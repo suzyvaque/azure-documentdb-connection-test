@@ -7,11 +7,28 @@ param peSubnetPrefix string
 param clientSubnetPrefix string
 param bastionSubnetPrefix string
 param bastionSku string
+@description('false = no public IP resources (NAT needs one): snet-client uses platform default outbound access instead.')
+param useNatGateway bool = true
 
 // Bastion Developer SKU connects from the platform address 168.63.129.16; Basic connects from AzureBastionSubnet.
 var bastionSource = bastionSku == 'Developer' ? '168.63.129.16' : bastionSubnetPrefix
 
-resource natPip 'Microsoft.Network/publicIPAddresses@2024-05-01' = {
+var bastionRule = [
+  {
+    name: 'AllowBastionRdpInbound'
+    properties: {
+      priority: 100
+      direction: 'Inbound'
+      access: 'Allow'
+      protocol: 'Tcp'
+      sourceAddressPrefix: bastionSource
+      sourcePortRange: '*'
+      destinationAddressPrefix: clientSubnetPrefix
+      destinationPortRange: '3389'
+    }
+  }
+]
+resource natPip 'Microsoft.Network/publicIPAddresses@2024-05-01' = if (useNatGateway) {
   name: 'pip-nat-repro'
   location: location
   tags: tags
@@ -19,7 +36,7 @@ resource natPip 'Microsoft.Network/publicIPAddresses@2024-05-01' = {
   properties: { publicIPAllocationMethod: 'Static' }
 }
 
-resource nat 'Microsoft.Network/natGateways@2024-05-01' = {
+resource nat 'Microsoft.Network/natGateways@2024-05-01' = if (useNatGateway) {
   name: 'nat-repro'
   location: location
   tags: tags
@@ -35,20 +52,7 @@ resource nsgClient 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
   location: location
   tags: tags
   properties: {
-    securityRules: [
-      {
-        name: 'AllowBastionRdpInbound'
-        properties: {
-          priority: 100
-          direction: 'Inbound'
-          access: 'Allow'
-          protocol: 'Tcp'
-          sourceAddressPrefix: bastionSource
-          sourcePortRange: '*'
-          destinationAddressPrefix: clientSubnetPrefix
-          destinationPortRange: '3389'
-        }
-      }
+    securityRules: concat(bastionSku == 'None' ? [] : bastionRule, [
       {
         name: 'DenyAllInbound'
         properties: {
@@ -62,7 +66,7 @@ resource nsgClient 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
           destinationPortRange: '*'
         }
       }
-    ]
+    ])
   }
 }
 
@@ -85,7 +89,8 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
         properties: {
           addressPrefix: clientSubnetPrefix
           networkSecurityGroup: { id: nsgClient.id }
-          natGateway: { id: nat.id }
+          natGateway: useNatGateway ? { id: nat.id } : null
+          defaultOutboundAccess: !useNatGateway
         }
       }
       {

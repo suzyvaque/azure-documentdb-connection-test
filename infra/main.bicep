@@ -22,8 +22,12 @@ param peSubnetPrefix string = '10.50.1.0/24'
 param clientSubnetPrefix string = '10.50.2.0/24'
 param bastionSubnetPrefix string = '10.50.3.0/26'
 
-@allowed([ 'Developer', 'Basic' ])
+@description('None = no Bastion (use az vm run-command). Basic needs a public IP.')
+@allowed([ 'Developer', 'Basic', 'None' ])
 param bastionSku string = 'Developer'
+
+@description('false when the subscription cannot create public IPs: no NAT Gateway, snet-client uses default outbound access.')
+param useNatGateway bool = true
 
 // ---------- DocumentDB ----------
 param docdbAdminUser string = 'reproadmin'
@@ -89,6 +93,7 @@ module network 'modules/network.bicep' = {
     clientSubnetPrefix: clientSubnetPrefix
     bastionSubnetPrefix: bastionSubnetPrefix
     bastionSku: bastionSku
+    useNatGateway: useNatGateway
   }
 }
 
@@ -178,7 +183,7 @@ module vmLoad 'modules/vm.bicep' = [for i in range(1, loadVmCount): {
   }
 }]
 
-module bastion 'modules/bastion.bicep' = {
+module bastion 'modules/bastion.bicep' = if (bastionSku != 'None') {
   scope: rg
   name: 'bastion'
   dependsOn: [ network ]

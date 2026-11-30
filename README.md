@@ -102,7 +102,9 @@ results/                  raw/ is git-ignored; only scrubbed summaries are commi
 ### Network notes
 
 - `snet-client` NSG denies all inbound **except RDP (3389) from Bastion**: `168.63.129.16` for the Developer SKU, `AzureBastionSubnet` for Basic. Without this rule Bastion cannot reach the VMs.
-- Outbound from the VMs goes through the NAT Gateway (package downloads, Key Vault, Azure Monitor). DocumentDB traffic goes through the private endpoint, not through NAT.
+- Outbound from the VMs (package downloads, GitHub, Key Vault, Azure Monitor) goes through the NAT Gateway when `useNatGateway=true`. Subscriptions that cannot create public IP resources (`AllowBringYourOwnPublicIpAddress` not registered) use `useNatGateway=false`: no NAT, and `snet-client` uses platform default outbound access. In both cases DocumentDB traffic goes through the private endpoint only, as in production.
+- `bastionSku`: `Developer` (no public IP; region-limited), `Basic` (needs a public IP) or `None` (operate the VMs with `az vm run-command` only).
+- Named lab configs: `$env:REPRO_CONFIG='wus2'` selects `repro.wus2.env`, `infra/parameters.wus2.local.json` and its own pause state. This lets an interim lab (e.g. West US 2, while Korea Central region access is pending) run next to the Korea Central config (`krc`). **Results from a non-production region must state the region in the run header and in the results doc.**
 - No auto-shutdown on any VM, and Windows automatic updates are off, so long runs are not interrupted. Use pause/resume instead.
 
 ## Pause / resume (cost saving)
