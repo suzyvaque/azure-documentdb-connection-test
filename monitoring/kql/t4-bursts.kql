@@ -1,0 +1,13 @@
+// T4: burst results per VM (achieved vs per-VM target) and totals across VMs.
+let RunIds = dynamic([]);
+ReproEvents_CL
+| where TimeGenerated > ago(14d) and test == "T4" and phase == "t4.burst"
+| where array_length(RunIds) == 0 or runId in (RunIds)
+| project TimeGenerated, runId, vm, variant = tostring(extra.variant), targetTotal = toint(extra.targetTotal),
+          targetPerVm = toint(extra.targetPerVm), achievedPerVm = todouble(extra.achievedPerVm),
+          connectP99 = todouble(extra.connectP99), connectMax = todouble(extra.connectMax), slowestPhase = tostring(extra.slowestPhase),
+          failures = toint(extra.failures), breakdown = tostring(extra.breakdown)
+| summarize achievedTotal = sum(achievedPerVm), failures = sum(failures), worstP99 = max(connectP99), vms = dcount(vm)
+  by runId, variant, targetTotal
+| extend reachedPct = round(100.0 * achievedTotal / targetTotal, 1)
+| order by runId asc, variant asc, targetTotal asc

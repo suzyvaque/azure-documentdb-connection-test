@@ -1,0 +1,14 @@
+// Per-phase connection timings (T0 probes + T4 raw probes), p50/p99 per 15 min.
+// Set RunIds to filter (empty = all runs in the time range).
+let RunIds = dynamic([]);
+ReproEvents_CL
+| where TimeGenerated > ago(7d)
+| where phase in ("t0.probe", "t4.rawProbe") and (array_length(RunIds) == 0 or runId in (RunIds))
+| extend DNS = todouble(extra.dnsMs), TCP = todouble(extra.tcpMs), TLS = todouble(extra.tlsMs),
+         hello = todouble(extra.helloMs), SASL = todouble(extra.saslMs), firstQuery = todouble(extra.firstQueryMs), total = durationMs
+| summarize p50_total = percentile(total, 50), p99_total = percentile(total, 99),
+            p99_DNS = percentile(DNS, 99), p99_TCP = percentile(TCP, 99), p99_TLS = percentile(TLS, 99),
+            p99_hello = percentile(hello, 99), p99_SASL = percentile(SASL, 99), p99_firstQuery = percentile(firstQuery, 99),
+            probes = count(), failures = countif(ok == false)
+  by bin(TimeGenerated, 15m), test
+| order by TimeGenerated asc

@@ -1,0 +1,8 @@
+// T0 logging-overhead control: total connect time per arm (OFF = AMA stopped, ON = AMA running).
+// Note: OFF blocks reach Log Analytics only after AMA restarts (AMA ships the local files later).
+ReproEvents_CL
+| where TimeGenerated > ago(7d) and test == "T0" and phase == "t0.probe" and runId has "-ctrl-"
+| extend arm = iff(runId has "-off", "OFF", "ON"), probeNo = toint(extract(@"probe#(\d+)", 1, step))
+| where probeNo > 5
+| summarize n = count(), p50 = percentile(durationMs, 50), p95 = percentile(durationMs, 95), p99 = percentile(durationMs, 99), max = max(durationMs),
+            failures = countif(ok == false) by arm

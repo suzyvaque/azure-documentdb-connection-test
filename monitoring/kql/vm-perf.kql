@@ -1,0 +1,6 @@
+// VM perf counters from dcr-repro-perf (60 s).
+Perf
+| where TimeGenerated > ago(1d)
+| where ObjectName in ("Processor", "TCPv4", "Memory", "Process")
+| summarize value = avg(CounterValue) by bin(TimeGenerated, 1m), Computer, Counter = strcat(ObjectName, "\\", CounterName, iff(isempty(InstanceName), "", strcat("(", InstanceName, ")")))
+| order by TimeGenerated asc

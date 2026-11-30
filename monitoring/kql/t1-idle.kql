@@ -1,0 +1,9 @@
+// T1: outcome after N minutes idle, per profile (ok / reconnected / failed).
+let RunIds = dynamic([]);
+ReproEvents_CL
+| where TimeGenerated > ago(14d) and test == "T1" and phase == "t1.afterIdle"
+| where array_length(RunIds) == 0 or runId in (RunIds)
+| extend profile_ = tostring(split(step, "/")[0]), idleMin = toint(extra.idleMin),
+         outcome = case(ok == false, strcat("FAILED ", exType, "/", innerExType), message == "reconnected", "reconnected", "OK")
+| summarize attempts = count(), p50Ms = percentile(durationMs, 50) by profile_, idleMin, outcome
+| order by profile_ asc, idleMin asc

@@ -1,0 +1,8 @@
+// Human log, newest first. Set RunId / Levels as needed.
+let RunIds = dynamic([]);
+let Levels = dynamic(["INFO", "WARN", "FAIL", "RESULT"]);
+ReproHuman_CL
+| where TimeGenerated > ago(7d)
+| where (array_length(RunIds) == 0 or RunId in (RunIds)) and Level in (Levels)
+| project TimeGenerated, RunId, Test, Vm, Level, Line = RawData
+| order by TimeGenerated desc

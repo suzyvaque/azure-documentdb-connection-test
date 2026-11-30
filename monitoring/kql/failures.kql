@@ -1,0 +1,8 @@
+// Failures by exception type and phase (all tests).
+let RunIds = dynamic([]);
+ReproEvents_CL
+| where TimeGenerated > ago(7d)
+| where ok == false and isnotempty(exType) and (array_length(RunIds) == 0 or runId in (RunIds))
+| extend failedAt = coalesce(tostring(extra.failedPhase), step, phase)
+| summarize failures = count(), firstSeen = min(TimeGenerated), lastSeen = max(TimeGenerated) by test, phase, failedAt, exType, innerExType
+| order by failures desc

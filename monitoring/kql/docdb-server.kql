@@ -1,0 +1,12 @@
+// Server side (vCoreMongoRequests diagnostic log): new-connection handshakes and errors per minute.
+// IsMaster/hello + SaslStart counts approximate new connections; compare with client-side drv.conn.opened.
+VCoreMongoRequests
+| where TimeGenerated > ago(1d)
+| summarize requests = count(),
+            handshakes = countif(OperationName in~ ("IsMaster", "hello", "isMaster")),
+            saslStart = countif(OperationName =~ "SaslStart"),
+            errors = countif(ErrorCode != 0),
+            p99Ms = percentile(DurationMs, 99),
+            clients = dcount(ClientIp)
+  by bin(TimeGenerated, 1m)
+| order by TimeGenerated asc

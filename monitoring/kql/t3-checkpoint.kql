@@ -1,0 +1,12 @@
+// T3: aged vs fresh FindOne p99 and collStats against cumulative ops.
+let RunIds = dynamic([]);
+ReproEvents_CL
+| where TimeGenerated > ago(30d) and test == "T3" and phase == "t3.checkpoint"
+| where array_length(RunIds) == 0 or runId in (RunIds)
+| project TimeGenerated, runId, checkpoint = toint(extra.checkpoint), cumulativeOps = tolong(extra.cumulativeOps),
+          agedP99 = todouble(extra.agedP99), freshP99 = todouble(extra.freshP99), p99Ratio = todouble(extra.p99Ratio),
+          agedSizeGB = todouble(extra.agedSizeBytes) / 1073741824.0, agedStorageGB = todouble(extra.agedStorageBytes) / 1073741824.0,
+          agedIndexGB = todouble(extra.agedIndexBytes) / 1073741824.0,
+          agedExceptions = toint(extra.agedExceptions), freshExceptions = toint(extra.freshExceptions),
+          aged408 = toint(extra.aged408), fresh408 = toint(extra.fresh408)
+| order by cumulativeOps asc

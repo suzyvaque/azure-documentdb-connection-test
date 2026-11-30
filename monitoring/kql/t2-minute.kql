@@ -1,0 +1,11 @@
+// T2: per-minute host counters from Repro.Load (phase t2.minute) and collect-netstats.ps1 (phase netstat).
+let RunIds = dynamic([]);
+ReproEvents_CL
+| where TimeGenerated > ago(7d) and phase in ("t2.minute", "netstat")
+| where array_length(RunIds) == 0 or runId in (RunIds)
+| project TimeGenerated, vm, runId, source = phase,
+          ephemeralPct = todouble(extra.ephemeralPct), established = toint(extra.established), closeWait = toint(extra.closeWait),
+          timeWait = toint(extra.timeWait), liveClients = toint(extra.liveClients), handles = toint(extra.handles),
+          threads = toint(extra.threads), tasksPerMin = toint(extra.tasksPerMin), errorsLastMin = toint(extra.errorsLastMin),
+          serverConnections = tolong(extra.serverConnections)
+| order by TimeGenerated asc
