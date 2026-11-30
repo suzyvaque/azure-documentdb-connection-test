@@ -44,14 +44,19 @@ if ($LaunchOnVm -or $Status) {
     $cfg = Import-ReproEnv
     Set-ReproContext -Cfg $cfg
     if ($Status) {
-        $s = @'
-$d = Get-ChildItem 'L:\repro-logs' -Directory -Filter '*-ctrl' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-if (-not $d) { 'No control run found.'; exit 0 }
-$f = Get-ChildItem $d.FullName -Filter 'T0CTRL-*.log' | Select-Object -First 1
-"Control run $($d.Name)  (task state: $((Get-ScheduledTask -TaskName ReproT0Ctrl -ErrorAction SilentlyContinue).State))"
-Get-Content $f.FullName -Tail 25
-'@
-        Write-Host (Invoke-VmScript -Cfg $cfg -VmName $VmName -Script $s)
+        # Never contact the VM during a control run: any run-command creates a new goal state and the
+        # guest agent then re-runs 'enable' on every extension - which restarts AMA in an OFF block.
+        $law = @(Invoke-Az @('resource', 'list', '-g', $cfg.REPRO_RESOURCE_GROUP, '--resource-type', 'Microsoft.OperationalInsights/workspaces', '--query', '[].name'))[0]
+        $cid = (Invoke-Az @('monitor', 'log-analytics', 'workspace', 'show', '-g', $cfg.REPRO_RESOURCE_GROUP, '-n', $law)).customerId
+        $kql = 'ReproHuman_CL | where Test == "T0CTRL" and TimeGenerated > ago(1d) | top 25 by TimeGenerated desc | order by TimeGenerated asc | project RawData'
+        $tmp = [IO.Path]::GetTempFileName()
+        try {
+            [IO.File]::WriteAllText($tmp, $kql)
+            $rows = Invoke-Az @('monitor', 'log-analytics', 'query', '-w', $cid, '--analytics-query', "@$tmp")
+        }
+        finally { Remove-Item $tmp -ErrorAction SilentlyContinue }
+        Write-Host 'From Log Analytics (lines written while AMA is OFF arrive only after it is re-enabled):' -ForegroundColor Cyan
+        @($rows) | ForEach-Object { Write-Host $_.RawData }
         return
     }
     $args_ = "-IntervalSec $IntervalSec -PerArm $PerArm -BlockSize $BlockSize -WarmupExclude $WarmupExclude"
@@ -148,12 +153,29 @@ try {
         if ($st -ne $want) { throw "AMA is '$st' but block $n needs '$want'." }
         $runId = '{0}-b{1}-{2}' -f $ctrlId, $n, $arm.ToLower()
         Log INFO ("Block {0}/{1} ({2}): AMA {3} verified. Running {4} probes every {5} s as {6}." -f $n, $order.Count, $arm, $st, $BlockSize, $IntervalSec, $runId)
-        & $exe t0 --count $BlockSize --interval-sec $IntervalSec --profile bp --run-id $runId --window-min 100000 | Out-Null
+        # Sample the AMA state every 5 s during the block (a guest-agent goal state can re-enable AMA at any time).
+        $samples = Join-Path $dir ("ama-state-b{0}.csv" -f $n)
+        $stopFlag = "$samples.stop"
+        $sampler = Start-Job -ArgumentList $samples, $stopFlag, (, $amaProcs) -ScriptBlock {
+            param($file, $stop, $procs)
+            while (-not (Test-Path $stop)) {
+                $state = if (Get-Process -Name $procs -ErrorAction SilentlyContinue) { 'Running' } else { 'Stopped' }
+                Add-Content -Path $file -Value ('{0},{1}' -f [DateTime]::UtcNow.Ticks, $state)
+                Start-Sleep -Seconds 5
+            }
+        }
+        try { & $exe t0 --count $BlockSize --interval-sec $IntervalSec --profile bp --run-id $runId --window-min 100000 | Out-Null }
+        finally {
+            Set-Content -Path $stopFlag -Value 'stop'
+            $sampler | Wait-Job -Timeout 30 | Out-Null
+            $sampler | Remove-Job -Force
+            Remove-Item $stopFlag -ErrorAction SilentlyContinue
+        }
         $after = Get-AmaState
-        $valid = ($after -eq $want)
-        if (-not $valid) { Log WARN "Block $n ($arm): AMA changed to '$after' during the block; block excluded." }
-        $blocks += [pscustomobject]@{ n = $n; arm = $arm; runId = $runId; valid = $valid }
-        Evt 't0ctrl.block' @{ block = $n; arm = $arm; blockRunId = $runId; amaBefore = $st; amaAfter = $after; valid = $valid } $valid
+        $flips = @(Get-Content $samples -ErrorAction SilentlyContinue | Where-Object { ($_ -split ',')[1] -ne $want }).Count
+        if ($flips -gt 0) { Log WARN ("Block {0} ({1}): AMA was not '{2}' in {3} of the 5-s samples (now '{4}'); probes in those periods are excluded." -f $n, $arm, $want, $flips, $after) }
+        $blocks += [pscustomobject]@{ n = $n; arm = $arm; runId = $runId; want = $want; samples = $samples }
+        Evt 't0ctrl.block' @{ block = $n; arm = $arm; blockRunId = $runId; amaBefore = $st; amaAfter = $after; mismatchedSamples = $flips } ($flips -eq 0)
     }
 }
 catch {
@@ -171,15 +193,34 @@ $stats = @{}
 $targetFailures = 0
 foreach ($arm in 'OFF', 'ON') {
     $vals = @{}; foreach ($m in $metrics.Keys) { $vals[$m] = New-Object System.Collections.Generic.List[double] }
-    $fails = 0; $excluded = 0
-    foreach ($b in ($blocks | Where-Object { $_.arm -eq $arm -and $_.valid })) {
+    $fails = 0; $excluded = 0; $excludedState = 0; $blocksUsed = 0
+    foreach ($b in ($blocks | Where-Object { $_.arm -eq $arm })) {
         $f = Get-ChildItem (Join-Path $LogRoot $b.runId) -Filter '*.jsonl' -ErrorAction SilentlyContinue | Select-Object -First 1
         if (-not $f) { continue }
-        foreach ($line in [IO.File]::ReadAllLines($f.FullName)) {
+        # AMA state samples (ticks,state) for per-probe validity: every sample in [probe end - duration - 5 s, probe end + 5 s] must match.
+        $smp = @(Get-Content $b.samples -ErrorAction SilentlyContinue | ForEach-Object { $p = $_ -split ','; [pscustomobject]@{ t = [long]$p[0]; s = $p[1] } })
+        $probes = foreach ($line in [IO.File]::ReadAllLines($f.FullName)) {
             if ($line -notmatch '"phase":"t0\.probe"') { continue }
-            $e = $line | ConvertFrom-Json
+            $line | ConvertFrom-Json
+        }
+        $good = New-Object System.Collections.Generic.List[object]
+        foreach ($e in $probes) {
             $probeNo = [int](($e.step -replace '^probe#', ''))
             if ($probeNo -le $WarmupExclude) { $excluded++; continue }
+            $end = $(if ($e.tsUtc -is [DateTime]) { $e.tsUtc.ToUniversalTime().Ticks } else { ([DateTime]::Parse($e.tsUtc, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal)).Ticks })
+            $from = $end - [long](([double]$e.durationMs + 5000) * 10000); $to = $end + 50000000
+            $win = @($smp | Where-Object { $_.t -ge $from -and $_.t -le $to })
+            if ($win.Count -eq 0 -or @($win | Where-Object { $_.s -ne $b.want }).Count -gt 0) { $excludedState++; continue }
+            $good.Add($e)
+        }
+        $countable = @($probes).Count - [math]::Min($WarmupExclude, @($probes).Count)
+        if ($countable -le 0 -or $good.Count -lt 0.8 * $countable) {
+            Log WARN ("Block {0} ({1}): only {2} of {3} probes ran with AMA '{4}'; block excluded." -f $b.n, $arm, $good.Count, $countable, $b.want)
+            $excludedState += $good.Count
+            continue
+        }
+        $blocksUsed++
+        foreach ($e in $good) {
             if (-not $e.ok) {
                 $fails++
                 if ($e.exType -match 'Timeout|EndOfStream|IOException|Socket|MongoConnection' -or $e.innerExType -match 'Timeout|EndOfStream|IOException|Socket') { $targetFailures++ }
@@ -189,11 +230,11 @@ foreach ($arm in 'OFF', 'ON') {
             foreach ($m in @($metrics.Keys | Where-Object { $_ -ne 'total' })) { $x = $e.extra.($metrics[$m]); if ($null -ne $x) { $vals[$m].Add([double]$x) } }
         }
     }
-    $s = [ordered]@{ n = $vals['total'].Count; failures = $fails; excludedWarmup = $excluded }
+    $s = [ordered]@{ n = $vals['total'].Count; failures = $fails; excludedWarmup = $excluded; excludedAmaState = $excludedState; blocksUsed = $blocksUsed }
     foreach ($m in $metrics.Keys) { $a = $vals[$m].ToArray(); $s[$m] = [ordered]@{ p50 = (Pct $a 50); p95 = (Pct $a 95); p99 = (Pct $a 99); max = $(if ($a.Count) { ($a | Measure-Object -Maximum).Maximum } else { $null }) } }
     $stats[$arm] = $s
     $phaseTxt = ($metrics.Keys | Where-Object { $_ -ne 'total' } | ForEach-Object { '{0} p50 {1}/p99 {2}' -f $_, (F $s[$_].p50), (F $s[$_].p99) }) -join ', '
-    Log INFO ("Arm {0}: n {1} (warm-up excluded {2}), total p50 {3} p95 {4} p99 {5} max {6} ms; {7} ms; failures {8}." -f $arm, $s.n, $excluded, (F $s.total.p50), (F $s.total.p95), (F $s.total.p99), (F $s.total.max), $phaseTxt, $fails)
+    Log INFO ("Arm {0}: n {1} from {2} block(s) (excluded: warm-up {3}, wrong AMA state {4}), total p50 {5} p95 {6} p99 {7} max {8} ms; {9} ms; failures {10}." -f $arm, $s.n, $blocksUsed, $excluded, $excludedState, (F $s.total.p50), (F $s.total.p95), (F $s.total.p99), (F $s.total.max), $phaseTxt, $fails)
     Evt 't0ctrl.arm' @{ arm = $arm; stats = $s }
 }
 
