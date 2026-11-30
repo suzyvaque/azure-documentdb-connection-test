@@ -5,3 +5,7 @@ infra/parameters.local.json
 results/raw/
 bin/
 obj/
+
+# Local-only scan denylist and pause/resume state
+.scan-denylist.local
+.state/

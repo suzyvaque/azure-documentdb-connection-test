@@ -1,0 +1,12 @@
+# .scan-denylist.example
+# Copy to .scan-denylist.local (git-ignored) and add one literal per line.
+# The pre-commit hook fails if any staged line, path, branch name or commit message
+# contains any of these literals (case-insensitive). Matched values are never printed.
+# Lines starting with '#' and blank lines are ignored. Save as UTF-8.
+#
+# Put real customer-side and personal values here, for example:
+#   - customer / company names (all spellings, incl. non-Latin)
+#   - subscription IDs, tenant IDs, object IDs
+#   - real cluster names and host names
+#   - e-mail addresses / UPNs, tenant domains
+#   - private IP prefixes of the customer network

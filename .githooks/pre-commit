@@ -1,0 +1,5 @@
+#!/bin/sh
+# Public-repo secret scan on the staged diff. Enable: git config core.hooksPath .githooks
+root="$(git rev-parse --show-toplevel)"
+if command -v pwsh >/dev/null 2>&1; then ps=pwsh; else ps=powershell.exe; fi
+exec "$ps" -NoProfile -ExecutionPolicy Bypass -File "$root/scripts/precommit-scan.ps1"
