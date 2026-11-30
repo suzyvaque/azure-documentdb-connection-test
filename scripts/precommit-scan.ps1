@@ -108,9 +108,11 @@ else {
     $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + $env:Path
     if (Get-Command gitleaks -ErrorAction SilentlyContinue) {
         $report = Join-Path ([IO.Path]::GetTempPath()) ("gitleaks-{0}.json" -f [guid]::NewGuid().ToString('N'))
+        $glArgs = @('git', '--pre-commit', '--staged', '--redact', '--no-banner', '--log-level', 'error', '--report-format', 'json', '--report-path', $report)
+        $glConfig = Join-Path $root '.gitleaks.toml'
+        if (Test-Path $glConfig) { $glArgs += @('--config', $glConfig) }
         try {
-            gitleaks git --pre-commit --staged --redact --no-banner --log-level error `
-                --report-format json --report-path $report $root | Out-Null
+            gitleaks @glArgs $root | Out-Null
             if ($LASTEXITCODE -ne 0) {
                 $leaks = @()
                 if (Test-Path $report) { $leaks = @(Get-Content -Raw $report | ConvertFrom-Json) }
