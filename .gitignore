@@ -10,3 +10,5 @@ obj/
 .scan-denylist.local
 .state/
 infra/parameters.*.local.json
+# dotnet new sln embeds random GUIDs (blocked by the scan); build per project instead
+src/*.sln
