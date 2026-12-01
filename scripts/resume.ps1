@@ -58,8 +58,21 @@ if ($cluster.HaMode -ne $targetHa) {
 }
 else { Write-OpsLog -Message "HA already $targetHa." }
 
-# 2. Start all VMs in parallel
+# 2. Start all VMs in parallel (restore disk SKUs first: nightly governance may have converted Premium SSD to Standard HDD)
 $vms = @(Get-ReproVms -Cfg $cfg)
+$wrongDisks = @(Invoke-Az @('disk', 'list', '-g', $cfg.REPRO_RESOURCE_GROUP, '--query', "[?sku.name!='Premium_LRS'].{name:name, sku:sku.name, state:diskState}"))
+if ($wrongDisks.Count -gt 0) {
+    if ($PSCmdlet.ShouldProcess(($wrongDisks.name -join ', '), 'Restore disk SKU to Premium_LRS')) {
+        $running = @($vms | Where-Object { $_.powerState -ne 'VM deallocated' })
+        if ($running) {
+            az vm deallocate --ids $running.id --no-wait --only-show-errors
+            Wait-VmPowerState -Cfg $cfg -Names $running.name -State 'VM deallocated'
+        }
+        foreach ($d in $wrongDisks) { Invoke-Az @('disk', 'update', '-g', $cfg.REPRO_RESOURCE_GROUP, '-n', $d.name, '--sku', 'Premium_LRS') | Out-Null }
+        Write-OpsLog -Level WARN -Message ("Restored {0} disk(s) from {1} to Premium_LRS: {2}." -f $wrongDisks.Count, (($wrongDisks.sku | Select-Object -Unique) -join '/'), ($wrongDisks.name -join ', '))
+        $vms = @(Get-ReproVms -Cfg $cfg)
+    }
+}
 $toStart = @($vms | Where-Object { $_.powerState -ne 'VM running' })
 if ($toStart.Count -gt 0) {
     if ($PSCmdlet.ShouldProcess(($toStart.name -join ', '), 'Start VMs')) {

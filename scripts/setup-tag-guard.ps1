@@ -37,8 +37,16 @@ function Put([string]$url, [hashtable]$body) {
 }
 
 $existing = @((Invoke-Az @('rest', '--method', 'get', '--url', "$base/schedules?api-version=$api")).value | ForEach-Object { $_.name })
+$linkObjs = @((Invoke-Az @('rest', '--method', 'get', '--url', "$base/jobSchedules?api-version=$api")).value)
+# Job links are immutable: replace links whose parameters are not the expected JSON-encoded values.
+foreach ($l in $linkObjs) {
+    if ($l.properties.schedule.name -like 'tagguard-*' -and $l.properties.parameters.ResourceGroupName -ne (ConvertTo-Json $rg -Compress)) {
+        Invoke-Az @('rest', '--method', 'delete', '--url', "$base/jobSchedules/$($l.properties.jobScheduleId)?api-version=$api") | Out-Null
+    }
+}
 $links = @((Invoke-Az @('rest', '--method', 'get', '--url', "$base/jobSchedules?api-version=$api")).value | ForEach-Object { $_.properties.schedule.name })
-$params = @{ ResourceGroupName = $rg; TagsJson = $TagsJson }
+# Automation deserializes every parameter value as JSON, so strings must be JSON-encoded ("\"value\"").
+$params = @{ ResourceGroupName = (ConvertTo-Json $rg -Compress); TagsJson = (ConvertTo-Json $TagsJson -Compress) }
 $nextHour = [DateTime]::UtcNow.Date.AddHours([DateTime]::UtcNow.Hour + 1)
 $created = 0
 
@@ -52,7 +60,8 @@ for ($m = 0; $m -lt 60; $m += 5) {
         $created++
     }
     if ($links -notcontains $name) {
-        $id = Get-StableGuid "$aaId/$name/Set-ReproTags"
+        # Versioned seed: deleted job schedule ids cannot be reused.
+        $id = Get-StableGuid "$aaId/$name/Set-ReproTags/v2"
         Put "$base/jobSchedules/$($id)?api-version=$api" @{ properties = @{ schedule = @{ name = $name }; runbook = @{ name = 'Set-ReproTags' }; parameters = $params } }
     }
 }
