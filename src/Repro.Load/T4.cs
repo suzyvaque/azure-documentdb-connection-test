@@ -143,6 +143,7 @@ public static partial class Program
                             else
                             {
                                 var r = await runner.RunAsync($"{v}/{rate}/t{n}", v, reqId, run.Ct);
+                                if (r.FailedPhase == "cancelled") return;
                                 if (r.Ok) Interlocked.Increment(ref run.Ok); else { Interlocked.Increment(ref run.Fail); failures.Add(r.Error!); }
                             }
                         }));

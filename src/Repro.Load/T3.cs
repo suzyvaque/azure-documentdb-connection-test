@@ -139,6 +139,7 @@ public static partial class Program
                 Interlocked.Increment(ref run.Ok);
                 run.Log.Event(new ReproEvent { Phase = "t3.findOne", Step = $"{step}/{variant}", Ok = true, DurationMs = sw.Elapsed.TotalMilliseconds, ReqId = reqId });
             }
+            catch (OperationCanceledException) when (run.Ct.IsCancellationRequested) { }
             catch (Exception ex)
             {
                 Interlocked.Increment(ref run.Fail);

@@ -94,9 +94,9 @@ public static partial class Program
             {
                 var n = Interlocked.Increment(ref taskNo);
                 var r = await runner.RunAsync($"t{n}", variant, ReqIds.Random(seeded), stop.Token);
+                if (r.FailedPhase == "cancelled") break;
                 Interlocked.Increment(ref run.Attempts);
                 if (r.Ok) { Interlocked.Increment(ref run.Ok); Interlocked.Increment(ref done); continue; }
-                if (stop.IsCancellationRequested && r.Error is OperationCanceledException) break;
                 Interlocked.Increment(ref run.Fail);
                 Interlocked.Increment(ref errors);
                 if (IsTarget(r.Error)) Interlocked.Increment(ref targetFails);

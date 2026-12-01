@@ -112,7 +112,12 @@ public sealed class TaskRunner
             phase = "end";
             return new TaskResult(true, null, null, total.Elapsed.TotalMilliseconds, findMs, ConnOf(clientNo));
         }
-        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (ct.IsCancellationRequested)
+        {
+            // Stopped by the run (stop timer / deadline / Ctrl+C): not a failure.
+            return new TaskResult(false, "cancelled", ex, total.Elapsed.TotalMilliseconds, findMs, ConnOf(clientNo));
+        }
+        catch (Exception ex)
         {
             // Failure before any connection was opened for this client = connect phase.
             if (phase == "findOne" && !_clientConn.ContainsKey(clientNo)) phase = "connect";
