@@ -258,6 +258,32 @@ public class DeadlineTests
     }
 }
 
+public class ClusterSharingTests
+{
+    private const string Cs = "mongodb://<user>:<password>@localhost:10260/?tls=true&authMechanism=SCRAM-SHA-256&serverSelectionTimeoutMS=500";
+
+    [Fact]
+    public void Identical_settings_share_one_registry_cluster_distinct_configurators_do_not()
+    {
+        var profile = ClientProfile.Parse("customer");
+        Action<MongoDB.Driver.Core.Configuration.ClusterBuilder> shared = _ => { };
+
+        using var a = new MongoDB.Driver.MongoClient(profile.BuildSettings(Cs, shared));
+        using var b = new MongoDB.Driver.MongoClient(profile.BuildSettings(Cs, shared));
+        Assert.Equal(a.Cluster.ClusterId, b.Cluster.ClusterId);
+
+        using var c = new MongoDB.Driver.MongoClient(profile.BuildSettings(Cs, _ => { }));
+        using var d = new MongoDB.Driver.MongoClient(profile.BuildSettings(Cs, _ => { }));
+        Assert.NotEqual(c.Cluster.ClusterId, d.Cluster.ClusterId);
+    }
+
+    [Theory]
+    [InlineData("A timeout occurred after 30000ms selecting a server using CompositeServerSelector", "serverSelection")]
+    [InlineData("Timed out after 30000ms waiting for a connection from the connection pool.", "checkout")]
+    public void ClassifyPhase_uses_the_exception(string message, string expected) =>
+        Assert.Equal(expected, Repro.Common.Tasks.TaskRunner.ClassifyPhase(new TimeoutException(message), "findOne", true));
+}
+
 public class ArgsTests
 {
     [Fact]

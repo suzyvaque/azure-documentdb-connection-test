@@ -20,6 +20,8 @@ public static partial class Program
 
           t2  [--slots 176] [--dispose true|false] [--profile customer|bp] [--variant fresh] [--calc-ms 2000]
               [--duration-min 0] [--stop-after-failure-min 30] [--log-ops false] [--load-vm-count N] [--deadline-kst 23:30|none] [--run-id ID]
+              [--cluster-key shared|unique]  shared = identical settings -> one registry cluster (default);
+              unique = distinct settings per client -> one cluster per client, never released by Dispose() in 3.11.1
               (use scripts\run-t2.ps1: reduced port range, collect-netstats, 3 h / 2 h caps, always reverts)
           t3  [--checkpoint-min 30] [--burst 50] [--checkpoints 0] [--target-ops 0] [--max-hours 6]
               [--profile customer|bp] [--load-vm-count N] [--deadline-kst 23:30|none]
@@ -71,6 +73,8 @@ public static partial class Program
         var stopAfterFailure = TimeSpan.FromMinutes(a.Int("stop-after-failure-min", 30));
         var deadline = a.Str("deadline-kst", "23:30");
         var runId = a.StrOrNull("run-id");
+        var clusterKey = a.Str("cluster-key", "shared");
+        if (clusterKey is not ("shared" or "unique")) throw new ArgumentException("--cluster-key must be shared or unique.");
         var loadVms = a.Int("load-vm-count", EnvInt("REPRO_LOAD_VM_COUNT"));
         a.EnsureAllUsed();
 
@@ -82,7 +86,7 @@ public static partial class Program
             .Append(new("seeded", seeded.ToString())).Append(new("ephemeralRange", $"{HostStats.EphemeralRange().Start}/{HostStats.EphemeralRange().Count}")), loadVms);
 
         var drv = new DriverEventLogger(run.Log);
-        var runner = new TaskRunner(conn, profile, run.Log, drv, new TaskOptions { CalcDuration = calc, Dispose = dispose, LogOperations = logOps });
+        var runner = new TaskRunner(conn, profile, run.Log, drv, new TaskOptions { CalcDuration = calc, Dispose = dispose, LogOperations = logOps, SharedClusterKey = clusterKey == "shared" });
         long done = 0, errors = 0, taskNo = 0, targetFails = 0;
         var firstFailureLogged = 0;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(run.Ct);
@@ -178,6 +182,7 @@ public static partial class Program
                 : run.Ok > 0
                     ? (Verdict.NotReproduced, $"{run.Ok} tasks OK with dispose={d}, live MongoClients {TaskRunner.LiveClients}")
                     : (Verdict.Inconclusive, "no tasks completed");
+        reason += $", cluster-key={clusterKey}";
         run.Footer(verdict, reason);
         return fails > 0 ? 1 : 0;
     }

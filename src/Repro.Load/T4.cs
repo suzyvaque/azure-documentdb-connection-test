@@ -52,7 +52,7 @@ public static partial class Program
         var seeded = new Dictionary<string, long>();
         foreach (var v in variants) seeded[v] = await SeededCountAsync(conn, v);
 
-        var runner = new TaskRunner(conn, profile, run.Log, drv, new TaskOptions { CalcDuration = calc, Dispose = true, LogOperations = false });
+        var runner = new TaskRunner(conn, profile, run.Log, drv, new TaskOptions { CalcDuration = calc, Dispose = true, LogOperations = false, SharedClusterKey = false });
         var probe = new RawProbe(conn, profile.BuildSettings(conn).ConnectTimeout);
         var targetFailures = 0;
         var resultsSummary = new List<string>();

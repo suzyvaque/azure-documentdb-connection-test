@@ -17,6 +17,14 @@ public sealed class TaskOptions
     public bool Dispose { get; init; } = true;
     /// <summary>Log every operation (task.findOne / task.update). Failures are always logged.</summary>
     public bool LogOperations { get; init; } = true;
+    /// <summary>
+    /// true  = every task's MongoClient has IDENTICAL settings, so the driver's ClusterRegistry returns ONE shared
+    ///         cluster/pool (like new MongoClient(sameConnectionString) in a long-lived process).
+    /// false = settings differ per client (here: a per-client event subscriber), so every client gets its own cluster.
+    /// Note (driver 3.11.1): MongoClient.Dispose() does not dispose the registry cluster (DefaultClusterSource.Return is
+    /// a no-op), so with distinct settings every cluster and its sockets live until the process exits.
+    /// </summary>
+    public bool SharedClusterKey { get; init; } = true;
 }
 
 public sealed record TaskResult(bool Ok, string? FailedPhase, Exception? Error, double TotalMs, double? FindOneMs, string? ConnId);
@@ -40,6 +48,7 @@ public sealed class TaskRunner
     private readonly DriverEventLogger _drv;
     private readonly TaskOptions _opt;
     private readonly ConcurrentDictionary<int, string> _clientConn = new();
+    private readonly Action<MongoDB.Driver.Core.Configuration.ClusterBuilder> _sharedConfigurator;
 
     public TaskRunner(string connectionString, ClientProfile profile, ReproLog log, DriverEventLogger drv, TaskOptions opt)
     {
@@ -49,13 +58,15 @@ public sealed class TaskRunner
         _drv = drv;
         _opt = opt;
         _drv.ConnectionOpened += (clientNo, connId, _) => _clientConn[clientNo] = connId;
+        // One delegate instance for all clients keeps the ClusterKey identical (shared cluster).
+        _sharedConfigurator = _drv.Configure(0, "shared");
     }
 
     public static int NextClientNo() => (int)Interlocked.Increment(ref _clientNo);
 
     public MongoClient NewClient(int clientNo, string? taskId = null)
     {
-        var client = new MongoClient(_profile.BuildSettings(_conn, _drv.Configure(clientNo, taskId)));
+        var client = new MongoClient(_profile.BuildSettings(_conn, _opt.SharedClusterKey ? _sharedConfigurator : _drv.Configure(clientNo, taskId)));
         Interlocked.Increment(ref _created);
         return client;
     }
@@ -119,8 +130,7 @@ public sealed class TaskRunner
         }
         catch (Exception ex)
         {
-            // Failure before any connection was opened for this client = connect phase.
-            if (phase == "findOne" && !_clientConn.ContainsKey(clientNo)) phase = "connect";
+            phase = ClassifyPhase(ex, phase, _opt.SharedClusterKey || _clientConn.ContainsKey(clientNo));
             _log.Event(ReproEvent.FromException("task.failed", ex, sw.Elapsed.TotalMilliseconds, step: phase, taskId: taskId, reqId: reqId, connId: ConnOf(clientNo)));
             return new TaskResult(false, phase, ex, total.Elapsed.TotalMilliseconds, findMs, ConnOf(clientNo));
         }
@@ -129,6 +139,17 @@ public sealed class TaskRunner
             if (client is not null && _opt.Dispose) { try { DisposeClient(client); } catch { } }
             _clientConn.TryRemove(clientNo, out _);
         }
+    }
+
+    /// <summary>Where a task failed, from the exception: server selection, pool checkout, connection open, or the operation itself.</summary>
+    public static string ClassifyPhase(Exception ex, string opPhase, bool connectionKnown)
+    {
+        var m = ex.Message;
+        if (ex is TimeoutException && m.Contains("selecting a server", StringComparison.OrdinalIgnoreCase)) return "serverSelection";
+        if (ex is TimeoutException && m.Contains("waiting for a connection", StringComparison.OrdinalIgnoreCase)) return "checkout";
+        if (ex is MongoWaitQueueFullException || ex.GetType().Name.Contains("PoolPaused")) return "checkout";
+        if (ex is MongoConnectionException && (m.Contains("opening", StringComparison.OrdinalIgnoreCase) || !connectionKnown)) return "connect";
+        return opPhase;
     }
 
     private string? ConnOf(int clientNo) => _clientConn.TryGetValue(clientNo, out var c) ? c : null;

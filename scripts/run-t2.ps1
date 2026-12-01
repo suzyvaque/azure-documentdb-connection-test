@@ -22,6 +22,7 @@ param(
     [int]$StopAfterFailureMin = 30,
     [int]$LoadVmCount = 2,
     [string]$DeadlineKst = '23:30',
+    [ValidateSet('shared', 'unique')][string]$ClusterKey = 'shared',
     [string]$RepoDir = 'C:\repro'
 )
 
@@ -44,7 +45,7 @@ try {
     $netstats = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList @(
         '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $RepoDir 'scripts\collect-netstats.ps1'), '-RunId', $runId, '-IntervalSec', '60')
     & $exe t2 --run-id $runId --slots $Slots --dispose $Dispose --profile $ClientProfile --duration-min $DurationMin `
-        --stop-after-failure-min $StopAfterFailureMin --load-vm-count $LoadVmCount --deadline-kst $DeadlineKst
+        --stop-after-failure-min $StopAfterFailureMin --load-vm-count $LoadVmCount --deadline-kst $DeadlineKst --cluster-key $ClusterKey
     $code = $LASTEXITCODE
 }
 finally {
