@@ -29,8 +29,17 @@ Write-OpsLog -Message ("Pause requested. Cluster {0}: tier {1}, HA {2}, shards {
 
 # 1. Refuse while a test is running (each test process writes L:\repro-logs\RUNNING-{runId})
 if ($running.Count -gt 0) {
-    $r = Invoke-VmScriptParallel -Cfg $cfg -VmNames $running.name -Script "if (Get-ChildItem 'L:\repro-logs' -Filter 'RUNNING*' -File -ErrorAction SilentlyContinue) { 'RUNNING' } else { 'IDLE' }"
-    $busy = @($r.Keys | Where-Object { "$($r[$_])" -match 'RUNNING' })
+    $r = Invoke-VmScriptParallel -Cfg $cfg -VmNames $running.name -Script @'
+$live = @()
+foreach ($m in @(Get-ChildItem 'L:\repro-logs' -Filter 'RUNNING*' -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*.stale' })) {
+    $procId = if ((Get-Content $m.FullName -Raw) -match 'pid=(\d+)') { [int]$Matches[1] } else { 0 }
+    if ($procId -and (Get-Process -Id $procId -ErrorAction SilentlyContinue)) { $live += $m.Name }
+    else { Rename-Item $m.FullName ($m.Name + '.stale') -ErrorAction SilentlyContinue; "STALE $($m.Name)" }
+}
+if ($live) { 'RUNNING ' + ($live -join ',') } else { 'IDLE' }
+'@
+    foreach ($k in $r.Keys) { foreach ($l in ("$($r[$k])" -split "`n" | Where-Object { $_ -like 'STALE *' })) { Write-OpsLog -Level WARN -Message "$($k): ignored stale marker $($l.Substring(6).Trim()) (its process is gone)." } }
+    $busy = @($r.Keys | Where-Object { "$($r[$_])" -match '(?m)^RUNNING ' })
     $unknown = @($r.Keys | Where-Object { "$($r[$_])" -match 'RUNCOMMAND-ERROR' })
     if ($unknown) { Write-OpsLog -Level WARN -Message "Could not check RUNNING marker on: $($unknown -join ', ')." }
     if ($busy) {
