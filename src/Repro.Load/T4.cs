@@ -136,6 +136,7 @@ public static partial class Program
                             if (useRaw)
                             {
                                 var r = await probe.RunAsync(Names.Database, Names.Input(v), reqId, run.Ct);
+                                if (r.FailedPhase is not null && run.Ct.IsCancellationRequested) return;
                                 rawResults.Add(r);
                                 Repro.Load.ProbeLog.Log(run.Log, r, reqId, $"{v}/{rate}/raw{n}");
                                 if (r.FailedPhase is null) Interlocked.Increment(ref run.Ok); else { Interlocked.Increment(ref run.Fail); failures.Add(r.Error!); }
