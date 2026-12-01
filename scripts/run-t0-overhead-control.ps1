@@ -259,6 +259,6 @@ else { $reason = 'not enough valid probes in one of the arms'; $exitCode = 1 }
 $dur = (Get-Date) - $started
 $verdict = if ($targetFailures -gt 0) { 'REPRODUCED' } elseif ($exitCode -eq 0) { 'NOT REPRODUCED' } else { 'INCONCLUSIVE' }
 $attempts = $off.n + $on.n + $off.failures + $on.failures
-Log RESULT ("=== T0CTRL END duration={0:00}:{1:00}:{2:00} attempts={3} ok={4} fail={5} droppedLogs=0 VERDICT={6} ({7}) ===" -f [int]$dur.TotalHours, $dur.Minutes, $dur.Seconds, $attempts, ($off.n + $on.n), ($off.failures + $on.failures), $verdict, $reason)
+Log RESULT ("=== T0CTRL END duration={0:00}:{1:00}:{2:00} attempts={3} ok={4} fail={5} droppedLogs=0 VERDICT={6} ({7}) ===" -f [math]::Floor($dur.TotalHours), $dur.Minutes, $dur.Seconds, $attempts, ($off.n + $on.n), ($off.failures + $on.failures), $verdict, $reason)
 Remove-Item $marker -ErrorAction SilentlyContinue
 exit $exitCode
