@@ -13,8 +13,11 @@ param resourceGroupName string = 'rg-docdb-repro-krc'
 @maxLength(8)
 param suffix string = take(uniqueString(subscription().id, resourceGroupName), 6)
 
-@description('Tags applied to every resource.')
-param tags object = { purpose: 'conn-timeout-repro' }
+@description('Tags applied to the resource group and every resource. CostControl=Ignore opts the lab out of the nightly VM deallocation in this subscription; the tag guard runbook re-applies these tags every 5 minutes.')
+param tags object = {
+  purpose: 'conn-timeout-repro'
+  CostControl: 'Ignore'
+}
 
 // ---------- network ----------
 param vnetAddressSpace string = '10.50.0.0/16'
@@ -62,6 +65,7 @@ param adminObjectId string
 var clusterName = 'docdb-repro-${suffix}'
 var keyVaultName = 'kv-repro-${suffix}'
 var grafanaName = 'amg-repro-${suffix}'
+var automationName = 'aa-repro-${suffix}'
 
 // Deterministic IDs (instead of module outputs) so that what-if can show every resource.
 var rgId = '/subscriptions/${subscription().subscriptionId}/resourceGroups/${resourceGroupName}'
@@ -212,9 +216,21 @@ module grafana 'modules/grafana.bicep' = {
   }
 }
 
+module tagGuard 'modules/tagguard.bicep' = {
+  scope: rg
+  name: 'tagguard'
+  params: {
+    location: location
+    tags: tags
+    name: automationName
+    runbookUrl: 'https://raw.githubusercontent.com/suzyvaque/azure-documentdb-connection-test/${repoBranch}/scripts/runbooks/Set-ReproTags.ps1'
+  }
+}
+
 output resourceGroupName string = rg.name
 output clusterName string = docdb.outputs.clusterName
 output keyVaultName string = keyVaultName
 output workspaceName string = monitoring.outputs.workspaceName
 output grafanaName string = grafana.outputs.name
 output grafanaEndpoint string = grafana.outputs.endpoint
+output automationAccountName string = tagGuard.outputs.name

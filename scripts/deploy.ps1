@@ -176,5 +176,5 @@ foreach ($c in $cs.connectionStrings) {
 }
 
 Import-GrafanaDashboards
-
+& "$PSScriptRoot\setup-tag-guard.ps1"
 Write-OpsLog -Level RESULT -Message ("Done. Grafana: {0}. Next: connectivity check from vm-probe via Bastion (README step 4)." -f $out.properties.outputs.grafanaEndpoint.value)
