@@ -16,8 +16,10 @@ public static class Program
 
           setup     [--variants aged,fresh]             create calc_input_*/calc_output_*, shard on {ReqId: hashed}, index {ReqId: 1}
           seed      --variant aged|fresh [--count 20000] [--payload fixed|dist] [--threads 16]
-          churn     [--variant aged] [--duration-min 60] [--insert-threads 8] [--update-threads 32] [--payload fixed|dist]
-                    max-rate calc_input inserts + calc_output updates; cumulative ops go to repro_meta
+          churn     [--variant aged] [--target-ops 0] [--duration-min 360] [--insert-threads 8] [--update-threads 32]
+                    [--payload fixed|dist] [--deadline-kst 23:30|none]
+                    max-rate calc_input inserts + calc_output updates; cumulative ops go to repro_meta, so a stopped run
+                    resumes the next day on the same *_aged collections until --target-ops is reached
           recreate  [--variant fresh]                   rename -> create -> shard -> index (the customer's workaround)
           collstats [--variants aged,fresh]
         """;
@@ -164,7 +166,9 @@ public static class Program
     private static async Task<int> ChurnAsync(Args a)
     {
         var variant = Names.Check(a.Str("variant", "aged"));
-        var duration = TimeSpan.FromMinutes(a.Int("duration-min", 60));
+        var duration = TimeSpan.FromMinutes(a.Int("duration-min", 360));
+        var targetOps = a.Dbl("target-ops", 0);
+        var deadline = a.Str("deadline-kst", "23:30");
         var insertThreads = a.Int("insert-threads", 8);
         var updateThreads = a.Int("update-threads", 32);
         var mode = a.Str("payload", "fixed") == "dist" ? PayloadGenerator.Mode.Distribution : PayloadGenerator.Mode.Fixed;
@@ -172,6 +176,7 @@ public static class Program
         a.EnsureAllUsed();
 
         await using var run = new ReproRun("AGING", "admin");
+        run.ApplyDeadline(deadline, duration);
         await run.HeaderAsync($"{Names.Database}.{Names.Input(variant)}+{Names.Output(variant)}", a.All.Append(new("cmd", "churn")), loadVms);
         using var c = await AdminClientAsync(insertThreads + updateThreads + 4);
         var db = c.GetDatabase(Names.Database);
@@ -181,6 +186,14 @@ public static class Program
 
         // New ReqIds are appended after the seeded range so they stay findable by ReqIds.For(n).
         long seeded = await Meta.GetAsync(c, Meta.SeedKey(variant));
+        var opsBefore = await Meta.GetAsync(c, Meta.OpsKey(variant));
+        if (targetOps > 0 && opsBefore >= targetOps)
+        {
+            run.Log.Result($"Cumulative ops {opsBefore} already reached the target {targetOps:0}; nothing to do.");
+            run.Footer(Verdict.NotReproduced, "target already reached");
+            return 0;
+        }
+        run.Log.Info($"Resuming aging of {variant}: cumulative ops so far {opsBefore}{(targetOps > 0 ? $", target {targetOps:0}" : "")}.");
         long nextId = seeded;
         long inserts = 0, updates = 0, errors = 0, flushedOps = 0;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(run.Ct);
@@ -238,7 +251,12 @@ public static class Program
                 }
                 catch { }
                 run.Log.Event(new ReproEvent { Phase = "churn.minute", Ok = true, Extra = new Dictionary<string, object?> { ["inserts"] = ins, ["updates"] = upd, ["insertsPerMin"] = ins - lastIns, ["updatesPerMin"] = upd - lastUpd, ["errors"] = Interlocked.Read(ref errors) } });
-                run.Log.Info($"Churn {variant}: inserts {ins} (+{ins - lastIns}/min), updates {upd} (+{upd - lastUpd}/min), errors {Interlocked.Read(ref errors)}.");
+                run.Log.Info($"Churn {variant}: inserts {ins} (+{ins - lastIns}/min), updates {upd} (+{upd - lastUpd}/min), errors {Interlocked.Read(ref errors)}, cumulative ops {opsBefore + ops}.");
+                if (targetOps > 0 && opsBefore + ops >= targetOps)
+                {
+                    run.Log.Result($"Target cumulative ops {targetOps:0} reached; stopping churn.");
+                    stop.Cancel();
+                }
                 lastIns = ins; lastUpd = upd;
             }
         });

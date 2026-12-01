@@ -80,6 +80,21 @@ public static partial class HostStats
         catch { return null; }
     }
 
+    /// <summary>Azure Monitor Agent state from its processes (AMA on Windows is not a service): "Running" / "Stopped".</summary>
+    public static string AmaState()
+    {
+        foreach (var name in AmaProcesses)
+        {
+            var procs = System.Diagnostics.Process.GetProcessesByName(name);
+            var any = procs.Length > 0;
+            foreach (var p in procs) p.Dispose();
+            if (any) return "Running";
+        }
+        return "Stopped";
+    }
+
+    public static readonly string[] AmaProcesses = ["MonAgentCore", "MonAgentHost", "MonAgentLauncher", "MonAgentManager", "fluent-bit"];
+
     /// <summary>Azure region from IMDS (empty when not on Azure).</summary>
     public static async Task<string> RegionAsync()
     {

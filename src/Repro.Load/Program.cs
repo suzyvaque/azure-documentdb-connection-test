@@ -19,11 +19,13 @@ public static partial class Program
         Repro.Load - T2 accumulation / T3 collection degradation / T4 Monday-morning burst (runs on vm-load-*)
 
           t2  [--slots 176] [--dispose true|false] [--profile customer|bp] [--variant fresh] [--calc-ms 2000]
-              [--duration-min 0] [--log-ops false] [--load-vm-count N]
-          t3  [--checkpoint-min 30] [--burst 50] [--checkpoints 0] [--profile customer|bp] [--load-vm-count N]
+              [--duration-min 0] [--stop-after-failure-min 30] [--log-ops false] [--load-vm-count N] [--deadline-kst 23:30|none]
+              (use scripts\run-t2.ps1: reduced port range, collect-netstats, 3 h / 2 h caps, always reverts)
+          t3  [--checkpoint-min 30] [--burst 50] [--checkpoints 0] [--target-ops 0] [--max-hours 6]
+              [--profile customer|bp] [--load-vm-count N] [--deadline-kst 23:30|none]
               (run 'Repro.Aging churn --variant aged' in parallel to age the collection)
-          t4  [--idle-hours 2] [--held-clients 32] [--rates 50,100,170,300] [--burst-sec 60] [--variants fresh,aged]
-              [--pause-sec 120] [--raw-share 0.1] [--calc-ms 200] [--start-at <UTC ISO>] [--baseline-p99-ms X]
+          t4  [--idle-min 30,120] [--held-clients 32] [--rates 50,170,300] [--burst-sec 60] [--variants fresh,aged]
+              [--pause-sec 60] [--raw-share 0.1] [--deadline-kst 23:30|none] [--calc-ms 200] [--start-at <UTC ISO>] [--baseline-p99-ms X]
               [--profile customer|bp] [--load-vm-count N]    rates are TOTAL targets, divided by --load-vm-count
 
         Connection string: MONGO_CONN or Key Vault (REPRO_KV_NAME). Logs: REPRO_LOG_ROOT or L:\repro-logs.
@@ -66,12 +68,15 @@ public static partial class Program
         var calc = TimeSpan.FromMilliseconds(a.Int("calc-ms", 2000));
         var duration = TimeSpan.FromMinutes(a.Int("duration-min", 0));
         var logOps = a.Bool("log-ops", false);
+        var stopAfterFailure = TimeSpan.FromMinutes(a.Int("stop-after-failure-min", 30));
+        var deadline = a.Str("deadline-kst", "23:30");
         var loadVms = a.Int("load-vm-count", EnvInt("REPRO_LOAD_VM_COUNT"));
         a.EnsureAllUsed();
 
         var conn = await ConnectionSource.ResolveAsync();
         var seeded = await SeededCountAsync(conn, variant);
         await using var run = new ReproRun("T2", profile.Name);
+        run.ApplyDeadline(deadline, duration > TimeSpan.Zero ? duration : null);
         await run.HeaderAsync($"{Names.Database}.{Names.Input(variant)}", a.All.Concat(ClientProfile.Describe(profile.BuildSettings(conn)))
             .Append(new("seeded", seeded.ToString())).Append(new("ephemeralRange", $"{HostStats.EphemeralRange().Start}/{HostStats.EphemeralRange().Count}")), loadVms);
 
@@ -96,6 +101,11 @@ public static partial class Program
                 if (IsTarget(r.Error)) Interlocked.Increment(ref targetFails);
                 if (Interlocked.Exchange(ref firstFailureLogged, 1) == 0)
                 {
+                    if (stopAfterFailure > TimeSpan.Zero)
+                    {
+                        stop.CancelAfter(stopAfterFailure);
+                        run.Log.Warn($"First failure: the run stops in {stopAfterFailure.TotalMinutes:0} min.");
+                    }
                     var tcp = HostStats.Tcp();
                     run.Log.Fail(HumanFormat.T2FirstFailure(DateTime.UtcNow, run.Elapsed.Elapsed, r.Error!.GetType().Name,
                         ReproEvent.Innermost(r.Error)?.GetType().Name ?? "-", r.FailedPhase ?? "-", HumanFormat.Pct(tcp.EphemeralInUse, tcp.EphemeralMax), tcp.Established));
@@ -125,13 +135,26 @@ public static partial class Program
                     tcp.EphemeralInUse, tcp.EphemeralMax, handles, threads, errMin));
                 run.Log.Event(new ReproEvent
                 {
-                    Phase = "t2.minute", Ok = errMin == 0,
+                    Phase = "t2.minute",
+                    Ok = errMin == 0,
                     Extra = new Dictionary<string, object?>
                     {
-                        ["tasksDone"] = d, ["tasksPerMin"] = d - lastDone, ["liveClients"] = TaskRunner.LiveClients, ["established"] = tcp.Established,
-                        ["timeWait"] = tcp.TimeWait, ["closeWait"] = tcp.CloseWait, ["toDocDb"] = tcp.ToDocDb, ["ephemeralInUse"] = tcp.EphemeralInUse,
-                        ["ephemeralMax"] = tcp.EphemeralMax, ["ephemeralPct"] = pct, ["handles"] = handles, ["threads"] = threads, ["errorsLastMin"] = errMin,
-                        ["serverConnections"] = serverConns, ["connOpened"] = drv.Opened, ["connOpenFailed"] = drv.OpenFailed,
+                        ["tasksDone"] = d,
+                        ["tasksPerMin"] = d - lastDone,
+                        ["liveClients"] = TaskRunner.LiveClients,
+                        ["established"] = tcp.Established,
+                        ["timeWait"] = tcp.TimeWait,
+                        ["closeWait"] = tcp.CloseWait,
+                        ["toDocDb"] = tcp.ToDocDb,
+                        ["ephemeralInUse"] = tcp.EphemeralInUse,
+                        ["ephemeralMax"] = tcp.EphemeralMax,
+                        ["ephemeralPct"] = pct,
+                        ["handles"] = handles,
+                        ["threads"] = threads,
+                        ["errorsLastMin"] = errMin,
+                        ["serverConnections"] = serverConns,
+                        ["connOpened"] = drv.Opened,
+                        ["connOpenFailed"] = drv.OpenFailed,
                         ["workingSetMb"] = Environment.WorkingSet / (1024 * 1024),
                     },
                 });

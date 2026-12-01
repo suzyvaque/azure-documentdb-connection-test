@@ -20,12 +20,17 @@ public static partial class Program
         var every = TimeSpan.FromMinutes(a.Int("checkpoint-min", 30));
         var burst = a.Int("burst", 50);
         var maxCheckpoints = a.Int("checkpoints", 0);
+        var targetOps = a.Dbl("target-ops", 0);
+        var maxHours = a.Dbl("max-hours", 6);
+        var deadline = a.Str("deadline-kst", "23:30");
         var profile = ClientProfile.Parse(a.Str("profile", "customer"));
         var loadVms = a.Int("load-vm-count", EnvInt("REPRO_LOAD_VM_COUNT"));
         a.EnsureAllUsed();
 
         var conn = await ConnectionSource.ResolveAsync();
         await using var run = new ReproRun("T3", profile.Name);
+        run.ApplyDeadline(deadline, TimeSpan.FromHours(maxHours));
+        if (maxHours > 0) run.Cts.CancelAfter(TimeSpan.FromHours(maxHours));
         await run.HeaderAsync($"{Names.Database}.calc_input_aged vs calc_input_fresh", a.All.Concat(ClientProfile.Describe(profile.BuildSettings(conn))), loadVms);
 
         var drv = new DriverEventLogger(run.Log);
@@ -63,15 +68,30 @@ public static partial class Program
 
             run.Log.Event(new ReproEvent
             {
-                Phase = "t3.checkpoint", Step = $"checkpoint{k}", Ok = ex == 0,
+                Phase = "t3.checkpoint",
+                Step = $"checkpoint{k}",
+                Ok = ex == 0,
                 Extra = new Dictionary<string, object?>
                 {
-                    ["checkpoint"] = k, ["cumulativeOps"] = cumulativeOps,
-                    ["agedSizeBytes"] = agedSize.SizeBytes, ["agedStorageBytes"] = agedSize.StorageBytes, ["agedIndexBytes"] = agedSize.IndexBytes,
-                    ["agedOutputSizeBytes"] = agedOutSize.SizeBytes, ["agedOutputStorageBytes"] = agedOutSize.StorageBytes,
-                    ["freshSizeBytes"] = freshSize.SizeBytes, ["freshStorageBytes"] = freshSize.StorageBytes,
-                    ["agedP50"] = stats["aged"].P50, ["agedP99"] = stats["aged"].P99, ["agedMax"] = stats["aged"].Max, ["aged408"] = stats["aged"].Count408, ["agedExceptions"] = stats["aged"].Exceptions,
-                    ["freshP50"] = stats["fresh"].P50, ["freshP99"] = stats["fresh"].P99, ["freshMax"] = stats["fresh"].Max, ["fresh408"] = stats["fresh"].Count408, ["freshExceptions"] = stats["fresh"].Exceptions,
+                    ["checkpoint"] = k,
+                    ["cumulativeOps"] = cumulativeOps,
+                    ["agedSizeBytes"] = agedSize.SizeBytes,
+                    ["agedStorageBytes"] = agedSize.StorageBytes,
+                    ["agedIndexBytes"] = agedSize.IndexBytes,
+                    ["agedOutputSizeBytes"] = agedOutSize.SizeBytes,
+                    ["agedOutputStorageBytes"] = agedOutSize.StorageBytes,
+                    ["freshSizeBytes"] = freshSize.SizeBytes,
+                    ["freshStorageBytes"] = freshSize.StorageBytes,
+                    ["agedP50"] = stats["aged"].P50,
+                    ["agedP99"] = stats["aged"].P99,
+                    ["agedMax"] = stats["aged"].Max,
+                    ["aged408"] = stats["aged"].Count408,
+                    ["agedExceptions"] = stats["aged"].Exceptions,
+                    ["freshP50"] = stats["fresh"].P50,
+                    ["freshP99"] = stats["fresh"].P99,
+                    ["freshMax"] = stats["fresh"].Max,
+                    ["fresh408"] = stats["fresh"].Count408,
+                    ["freshExceptions"] = stats["fresh"].Exceptions,
                     ["p99Ratio"] = ratio,
                 },
             });
@@ -79,6 +99,11 @@ public static partial class Program
                 HumanFormat.T3Checkpoint(k, cumulativeOps, agedSize, stats["aged"], stats["fresh"]));
 
             if (maxCheckpoints > 0 && k >= maxCheckpoints) break;
+            if (targetOps > 0 && cumulativeOps >= targetOps)
+            {
+                run.Log.Result($"Target cumulative ops {targetOps:0} reached ({cumulativeOps}); stopping T3.");
+                break;
+            }
             var wait = every - tick.Elapsed;
             if (wait > TimeSpan.Zero) { try { await Task.Delay(wait, run.Ct); } catch (OperationCanceledException) { } }
         }

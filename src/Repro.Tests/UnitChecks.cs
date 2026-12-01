@@ -227,6 +227,37 @@ public class FailureKindTests
     }
 }
 
+public class DeadlineTests
+{
+    [Fact]
+    public async Task ApplyDeadline_targets_next_kst_occurrence_and_none_disables()
+    {
+        var root = Directory.CreateTempSubdirectory("repro-dl-").FullName;
+        await using (var run = new ReproRun("T0", "bp", root))
+        {
+            run.ApplyDeadline("none");
+            Assert.Null(run.DeadlineUtc);
+            Assert.False(run.Ct.IsCancellationRequested);
+        }
+
+        await using (var run = new ReproRun("T0", "bp", root))
+        {
+            var inTwoMin = Kst.Now.AddMinutes(2);
+            run.ApplyDeadline(inTwoMin.ToString("HH:mm"));
+            Assert.NotNull(run.DeadlineUtc);
+            var delta = run.DeadlineUtc!.Value - DateTime.UtcNow;
+            Assert.InRange(delta.TotalMinutes, 0.5, 2.1);
+        }
+
+        await using (var run = new ReproRun("T0", "bp", root))
+        {
+            // A time that already passed today means tomorrow.
+            run.ApplyDeadline(Kst.Now.AddMinutes(-5).ToString("HH:mm"));
+            Assert.InRange((run.DeadlineUtc!.Value - DateTime.UtcNow).TotalHours, 23.5, 24.1);
+        }
+    }
+}
+
 public class ArgsTests
 {
     [Fact]

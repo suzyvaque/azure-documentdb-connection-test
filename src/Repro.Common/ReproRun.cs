@@ -23,6 +23,31 @@ public sealed class ReproRun : IAsyncDisposable
     private readonly RunningMarker _marker;
     private bool _footerWritten;
 
+    /// <summary>KST wall-clock deadline (window-aware runs); null = none.</summary>
+    public DateTime? DeadlineUtc { get; private set; }
+    public string DeadlineText { get; private set; } = "none";
+    private string _deadlineParam = "none";
+    public bool DeadlineHit => DeadlineUtc is { } d && DateTime.UtcNow >= d.AddSeconds(-1);
+
+    /// <summary>
+    /// Stops the run (cancels Ct) at the next HH:mm KST (default 23:30, "none" = no deadline), so a whole test
+    /// fits one daytime window. Warns if the planned duration does not fit.
+    /// </summary>
+    public void ApplyDeadline(string deadlineKst, TimeSpan? planned = null)
+    {
+        if (string.IsNullOrWhiteSpace(deadlineKst) || deadlineKst.Equals("none", StringComparison.OrdinalIgnoreCase)) return;
+        var t = TimeSpan.ParseExact(deadlineKst, @"hh\:mm", System.Globalization.CultureInfo.InvariantCulture);
+        var nowKst = Kst.Now;
+        var dKst = nowKst.Date + t;
+        if (dKst <= nowKst) dKst = dKst.AddDays(1);
+        DeadlineUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(dKst, DateTimeKind.Unspecified), Kst.Zone);
+        DeadlineText = $"{dKst:yyyy-MM-dd HH:mm} KST";
+        _deadlineParam = $"{dKst:yyyy-MM-ddTHH:mm}";
+        Cts.CancelAfter(DeadlineUtc.Value - DateTime.UtcNow);
+        if (planned is { } p && DateTime.UtcNow + p > DeadlineUtc)
+            Log.Warn($"Planned duration {p:hh\\:mm} does not fit before the deadline {DeadlineText}; the run will be cut at the deadline.");
+    }
+
     public ReproRun(string test, string profile, string? logRoot = null, string? runId = null)
     {
         Ctx = RunContext.Create(test, profile, logRoot, runId);
@@ -45,6 +70,7 @@ public sealed class ReproRun : IAsyncDisposable
             new("region", string.IsNullOrEmpty(region) ? "unknown" : region),
             new("loadVmCount", loadVmCount.ToString()),
             new("clockOffsetS", offset?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "n/a"),
+            new("deadlineKst", _deadlineParam),
         };
         Log.Info(HumanFormat.Header(Ctx.Test, Ctx.RunId, Ctx.Profile, target, p.DistinctBy(kv => kv.Key)));
         Log.Info($"Clock offset vs time.windows.com at run start: {(offset is null ? "n/a" : offset.Value.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture))} s.");
@@ -55,6 +81,7 @@ public sealed class ReproRun : IAsyncDisposable
     {
         if (_footerWritten) return;
         _footerWritten = true;
+        if (DeadlineHit) reason += $"; stopped at deadline {DeadlineText}";
         Log.Event(new ReproEvent { Phase = "run.end", Ok = verdict != Verdict.Inconclusive, Message = $"{HumanFormat.VerdictText(verdict)}: {reason}",
             Extra = new Dictionary<string, object?> { ["attempts"] = Attempts, ["ok"] = Ok, ["fail"] = Fail, ["droppedLogs"] = Log.Dropped } });
         Log.Human(Level.RESULT, HumanFormat.Footer(Ctx.Test, Elapsed.Elapsed, Attempts, Ok, Fail, Log.Dropped, verdict, reason));

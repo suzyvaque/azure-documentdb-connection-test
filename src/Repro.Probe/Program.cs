@@ -8,6 +8,7 @@ using Repro.Common.Config;
 using Repro.Common.Data;
 using Repro.Common.Driver;
 using Repro.Common.Logging;
+using Repro.Common.Net;
 using Repro.Common.Probe;
 using Repro.Common.Stats;
 using Repro.Common.Tasks;
@@ -21,11 +22,13 @@ public static class Program
 
           t0  [--once] [--count N] [--interval-sec 60] [--window-min 15] [--duration-min 0]
               [--variant fresh|aged] [--profile bp|customer] [--baseline-p50-ms X] [--load-vm-count N] [--run-id ID]
+              [--record-ama true] [--deadline-kst 23:30|none]
               One connection at a time; times DNS, TCP, TLS, hello, SASL, first query separately.
 
-          t1  [--idle-min 4,5,10,30,60] [--profiles bp,customer] [--repeat 1] [--variant fresh]
-              [--customer-max-idle-ms keep|<ms>] [--load-vm-count N]
-              Connect, 1 query, idle N min, FindOne on the same client. All N and profiles run concurrently.
+          t1  [--idle-min 2,4,5,8,10,15,30,60,120] [--profiles bp,customer] [--repeat 3] [--variant fresh]
+              [--customer-max-idle-ms keep|<ms>] [--stagger-sec 20] [--load-vm-count N] [--deadline-kst 23:30|none]
+              Connect, 1 query, idle N min, FindOne on the same client. One client per (profile, N, rep), all
+              concurrent with staggered starts (defaults: N=2,4,5,8,10,15,30,60,120 min, 3 reps, ~2.2 h).
 
         Connection string: MONGO_CONN or Key Vault (REPRO_KV_NAME, secret docdb-conn). Logs: REPRO_LOG_ROOT or L:\repro-logs.
         """;
@@ -63,6 +66,8 @@ public static class Program
         var baselineArg = a.Dbl("baseline-p50-ms", 0);
         var loadVms = a.Int("load-vm-count", EnvInt("REPRO_LOAD_VM_COUNT"));
         var runId = a.StrOrNull("run-id");
+        var recordAma = a.Bool("record-ama", false);
+        var deadline = a.Str("deadline-kst", "23:30");
         a.EnsureAllUsed();
 
         var conn = await ConnectionSource.ResolveAsync();
@@ -70,6 +75,7 @@ public static class Program
         var seeded = await SeededCountAsync(conn, variant);
 
         await using var run = new ReproRun("T0", profile.Name, runId: runId);
+        run.ApplyDeadline(deadline, count > 0 ? interval * count : duration > TimeSpan.Zero ? duration : null);
         await run.HeaderAsync($"{Names.Database}.{Names.Input(variant)}",
             a.All.Concat(ClientProfile.Describe(settings)).Append(new("seeded", seeded.ToString())), loadVms);
 
@@ -88,12 +94,16 @@ public static class Program
             var tick = Stopwatch.StartNew();
             n++;
             var reqId = ReqIds.Random(seeded);
+            // AMA state is checked in-process right before and after each probe (overhead control); outside the timed path.
+            var amaBefore = recordAma ? HostStats.AmaState() : null;
             var r = await probe.RunAsync(Names.Database, Names.Input(variant), reqId, run.Ct);
+            var amaAfter = recordAma ? HostStats.AmaState() : null;
+            if (run.Ct.IsCancellationRequested && r.FailedPhase is not null) break;
             run.Attempts++;
             var t = r.Timings;
             var slowest = SlowestPhase(t);
 
-            LogPhases(run.Log, "t0", r, reqId, n);
+            LogPhases(run.Log, "t0", r, reqId, n, amaBefore, amaAfter);
             string outcome;
             if (r.FailedPhase is not null)
             {
@@ -151,7 +161,7 @@ public static class Program
         log.Human(failures > 0 ? Level.WARN : Level.INFO, HumanFormat.T0Window(win.Count, p50, p99, Math.Max(max, maxItem.Total), maxItem.MaxPhase, failures));
     }
 
-    internal static void LogPhases(ReproLog log, string prefix, RawProbeResult r, string reqId, long n)
+    internal static void LogPhases(ReproLog log, string prefix, RawProbeResult r, string reqId, long n, string? amaBefore = null, string? amaAfter = null)
     {
         var t = r.Timings;
         var phases = new (string Name, double? Ms)[] { ("dns", t.DnsMs), ("tcp", t.TcpMs), ("tls", t.TlsMs), ("hello", t.HelloMs), ("sasl", t.SaslMs), ("firstQuery", t.FirstQueryMs) };
@@ -176,15 +186,29 @@ public static class Program
             Message = Scrub.Text(r.Error?.Message),
             Extra = new Dictionary<string, object?>
             {
-                ["failedPhase"] = r.FailedPhase, ["dnsMs"] = t.DnsMs, ["tcpMs"] = t.TcpMs, ["tlsMs"] = t.TlsMs, ["helloMs"] = t.HelloMs,
-                ["saslMs"] = t.SaslMs, ["firstQueryMs"] = t.FirstQueryMs, ["found"] = r.FoundDocument, ["port"] = r.Port,
+                ["failedPhase"] = r.FailedPhase,
+                ["dnsMs"] = t.DnsMs,
+                ["tcpMs"] = t.TcpMs,
+                ["tlsMs"] = t.TlsMs,
+                ["helloMs"] = t.HelloMs,
+                ["saslMs"] = t.SaslMs,
+                ["firstQueryMs"] = t.FirstQueryMs,
+                ["found"] = r.FoundDocument,
+                ["port"] = r.Port,
+                ["amaBefore"] = amaBefore,
+                ["amaAfter"] = amaAfter,
             },
         });
     }
 
     internal static string PhaseKey(string phase) => phase switch
     {
-        "DNS" => "dns", "TCP" => "tcp", "TLS" => "tls", "hello" => "hello", "SASL" => "sasl", _ => "firstQuery",
+        "DNS" => "dns",
+        "TCP" => "tcp",
+        "TLS" => "tls",
+        "hello" => "hello",
+        "SASL" => "sasl",
+        _ => "firstQuery",
     };
 
     internal static string SlowestPhase(PhaseTimings t)
@@ -199,9 +223,11 @@ public static class Program
 
     private static async Task<int> T1Async(Args a)
     {
-        var idleMins = a.Ints("idle-min", "4,5,10,30,60");
+        var idleMins = a.Ints("idle-min", "2,4,5,8,10,15,30,60,120");
         var profiles = a.List("profiles", "bp,customer");
-        var repeat = a.Int("repeat", 1);
+        var repeat = a.Int("repeat", 3);
+        var stagger = TimeSpan.FromSeconds(a.Int("stagger-sec", 20));
+        var deadline = a.Str("deadline-kst", "23:30");
         var variant = Names.Check(a.Str("variant", "fresh"));
         var maxIdleArg = a.Str("customer-max-idle-ms", "keep");
         var loadVms = a.Int("load-vm-count", EnvInt("REPRO_LOAD_VM_COUNT"));
@@ -211,7 +237,13 @@ public static class Program
         var conn = await ConnectionSource.ResolveAsync();
         var seeded = await SeededCountAsync(conn, variant);
 
+        // One independent client per (profile, N, repetition), all concurrent. Starts are staggered, longest idle
+        // first, so the sweep takes about max(N) + count x stagger instead of the sum of all idle times.
+        var attempts = (from m in idleMins.OrderByDescending(x => x) from r in Enumerable.Range(1, repeat) from p in profiles select new Attempt(p, m, r)).ToList();
+        var planned = attempts.Select((at, i) => stagger * i + TimeSpan.FromMinutes(at.IdleMin)).Max() + TimeSpan.FromMinutes(2);
+
         await using var run = new ReproRun("T1", string.Join("+", profiles));
+        run.ApplyDeadline(deadline, planned);
         var describe = profiles.SelectMany(p => ClientProfile.Describe(ClientProfile.Parse(p, customerIdle).BuildSettings(conn))
             .Select(kv => new KeyValuePair<string, string>($"{p}.{kv.Key}", kv.Value)));
         await run.HeaderAsync($"{Names.Database}.{Names.Input(variant)}", a.All.Concat(describe).Append(new("seeded", seeded.ToString())), loadVms);
@@ -221,8 +253,8 @@ public static class Program
         var finds = new ConcurrentDictionary<int, ConcurrentQueue<string>>();
         drv.CommandSucceeded += (clientNo, connId, cmd, _) => { if (cmd == "find") finds.GetOrAdd(clientNo, _ => new()).Enqueue(connId); };
 
-        var attempts = (from p in profiles from m in idleMins from r in Enumerable.Range(1, repeat) select new Attempt(p, m, r)).ToList();
-        var results = await Task.WhenAll(attempts.Select(at => RunT1AttemptAsync(run, drv, finds, conn, at, customerIdle, variant, seeded)));
+        run.Log.Info($"{attempts.Count} attempts ({profiles.Length} profiles x {idleMins.Length} idle times x {repeat} reps), stagger {stagger.TotalSeconds:0} s, planned about {planned:hh\\:mm}.");
+        var results = await Task.WhenAll(attempts.Select((at, i) => RunT1AttemptAsync(run, drv, finds, conn, at, customerIdle, variant, seeded, stagger * i)));
 
         // Summary per profile: first failing idle time vs the other profile's longest clean idle time.
         var failedAny = false;
@@ -248,8 +280,10 @@ public static class Program
     }
 
     private static async Task<AttemptResult> RunT1AttemptAsync(ReproRun run, DriverEventLogger drv, ConcurrentDictionary<int, ConcurrentQueue<string>> finds,
-        string conn, Attempt at, TimeSpan? customerIdle, string variant, long seeded)
+        string conn, Attempt at, TimeSpan? customerIdle, string variant, long seeded, TimeSpan startDelay)
     {
+        try { await Task.Delay(startDelay, run.Ct); }
+        catch (OperationCanceledException) { return new AttemptResult(at, "cancelled", false, null); }
         var profile = ClientProfile.Parse(at.Profile, customerIdle);
         var clientNo = TaskRunner.NextClientNo();
         var step = $"{at.Profile}/idle{at.IdleMin}m/rep{at.Rep}";
