@@ -19,7 +19,7 @@ public static partial class Program
         Repro.Load - T2 accumulation / T3 collection degradation / T4 Monday-morning burst (runs on vm-load-*)
 
           t2  [--slots 176] [--dispose true|false] [--profile customer|bp] [--variant fresh] [--calc-ms 2000]
-              [--duration-min 0] [--stop-after-failure-min 30] [--log-ops false] [--load-vm-count N] [--deadline-kst 23:30|none]
+              [--duration-min 0] [--stop-after-failure-min 30] [--log-ops false] [--load-vm-count N] [--deadline-kst 23:30|none] [--run-id ID]
               (use scripts\run-t2.ps1: reduced port range, collect-netstats, 3 h / 2 h caps, always reverts)
           t3  [--checkpoint-min 30] [--burst 50] [--checkpoints 0] [--target-ops 0] [--max-hours 6]
               [--profile customer|bp] [--load-vm-count N] [--deadline-kst 23:30|none]
@@ -70,12 +70,13 @@ public static partial class Program
         var logOps = a.Bool("log-ops", false);
         var stopAfterFailure = TimeSpan.FromMinutes(a.Int("stop-after-failure-min", 30));
         var deadline = a.Str("deadline-kst", "23:30");
+        var runId = a.StrOrNull("run-id");
         var loadVms = a.Int("load-vm-count", EnvInt("REPRO_LOAD_VM_COUNT"));
         a.EnsureAllUsed();
 
         var conn = await ConnectionSource.ResolveAsync();
         var seeded = await SeededCountAsync(conn, variant);
-        await using var run = new ReproRun("T2", profile.Name);
+        await using var run = new ReproRun("T2", profile.Name, runId: runId);
         run.ApplyDeadline(deadline, duration > TimeSpan.Zero ? duration : null);
         await run.HeaderAsync($"{Names.Database}.{Names.Input(variant)}", a.All.Concat(ClientProfile.Describe(profile.BuildSettings(conn)))
             .Append(new("seeded", seeded.ToString())).Append(new("ephemeralRange", $"{HostStats.EphemeralRange().Start}/{HostStats.EphemeralRange().Count}")), loadVms);

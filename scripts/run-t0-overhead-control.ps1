@@ -4,12 +4,15 @@
 
 .DESCRIPTION
     Runs ON vm-probe (as SYSTEM/Administrator). Interleaved blocks cancel time drift:
-        OFF(150) -> ON(150) -> OFF(150) -> ON(150)      (defaults: -PerArm 300 -BlockSize 150 -IntervalSec 10)
+        OFF(75) -> ON(75) -> OFF(75) -> ON(75)      (defaults: -PerArm 150 -BlockSize 75 -IntervalSec 10, ~50 min)
     OFF = Azure Monitor Agent disabled (extension handler "disable"); ON = AMA enabled with the DCRs. In BOTH arms Repro.Probe still
     writes its local JSONL + human log (the normal test path) - only shipping differs.
     Each block is a separate T0 run (sequential probes, new connection per probe, profile bp) with
     runId {ctrlId}-b{n}-{off|on}. The first -WarmupExclude probes after each switch are logged but excluded.
-    AMA state (agent processes) is verified before and after every block; AMA is ALWAYS re-enabled at the end (even on failure).
+    Repro.Probe records the AMA state (agent processes) in-process right before and after every probe; probes that saw the
+    wrong state are excluded. AMA is ALWAYS re-enabled at the end (even on failure).
+    -DryRunMinutes N: disable AMA, probe for N minutes with --record-ama, re-enable, and report whether 100% of probes saw
+    AMA Stopped (PASS/FAIL). Run it before the real control.
 
     Result line (human log, level RESULT):
       Logging overhead: total p50 OFF x ms vs ON y ms (diff d ms, pct%), p99 OFF x vs ON y (pct%) -> NEGLIGIBLE|NOT NEGLIGIBLE
@@ -26,11 +29,12 @@
 [CmdletBinding()]
 param(
     [ValidateRange(1, 3600)][int]$IntervalSec = 10,
-    [ValidateRange(2, 100000)][int]$PerArm = 300,
-    [ValidateRange(1, 100000)][int]$BlockSize = 150,
+    [ValidateRange(2, 100000)][int]$PerArm = 150,
+    [ValidateRange(1, 100000)][int]$BlockSize = 75,
     [ValidateRange(0, 1000)][int]$WarmupExclude = 5,
     [string]$RepoDir = 'C:\repro',
     [string]$LogRoot = $(if ($env:REPRO_LOG_ROOT) { $env:REPRO_LOG_ROOT } else { 'L:\repro-logs' }),
+    [ValidateRange(0, 120)][int]$DryRunMinutes = 0,
     [switch]$LaunchOnVm,
     [switch]$Status,
     [string]$VmName = 'vm-probe'
@@ -59,7 +63,7 @@ if ($LaunchOnVm -or $Status) {
         @($rows) | ForEach-Object { Write-Host $_.RawData }
         return
     }
-    $args_ = "-IntervalSec $IntervalSec -PerArm $PerArm -BlockSize $BlockSize -WarmupExclude $WarmupExclude"
+    $args_ = "-IntervalSec $IntervalSec -PerArm $PerArm -BlockSize $BlockSize -WarmupExclude $WarmupExclude -DryRunMinutes $DryRunMinutes"
     $s = @"
 Set-Location C:\repro
 git pull --ff-only origin test 2>&1 | Select-Object -Last 1
@@ -144,6 +148,16 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Repro.Probe build failed: $($build | Select-Object -Last 5)" }
     $exe = Join-Path $RepoDir 'src\Repro.Probe\bin\Release\net8.0\Repro.Probe.exe'
 
+    if ($DryRunMinutes -gt 0) {
+        $st = Set-Ama 'OFF'
+        if ($st -ne 'Stopped') { throw "AMA is '$st' after disable." }
+        $dryId = "$ctrlId-dry"
+        $dryCount = [math]::Max(1, [int]($DryRunMinutes * 60 / $IntervalSec))
+        Log INFO ("Dry run: AMA {0}. Running {1} probes every {2} s with --record-ama as {3}." -f $st, $dryCount, $IntervalSec, $dryId)
+        & $exe t0 --count $dryCount --interval-sec $IntervalSec --profile bp --run-id $dryId --window-min 100000 --record-ama true --deadline-kst none | Out-Null
+        $order = @()
+    }
+    else {
     $order = for ($i = 0; $i -lt 2 * $blocksPerArm; $i++) { if ($i % 2 -eq 0) { 'OFF' } else { 'ON' } }
     $n = 0
     foreach ($arm in $order) {
@@ -153,29 +167,13 @@ try {
         if ($st -ne $want) { throw "AMA is '$st' but block $n needs '$want'." }
         $runId = '{0}-b{1}-{2}' -f $ctrlId, $n, $arm.ToLower()
         Log INFO ("Block {0}/{1} ({2}): AMA {3} verified. Running {4} probes every {5} s as {6}." -f $n, $order.Count, $arm, $st, $BlockSize, $IntervalSec, $runId)
-        # Sample the AMA state every 5 s during the block (a guest-agent goal state can re-enable AMA at any time).
-        $samples = Join-Path $dir ("ama-state-b{0}.csv" -f $n)
-        $stopFlag = "$samples.stop"
-        $sampler = Start-Job -ArgumentList $samples, $stopFlag, (, $amaProcs) -ScriptBlock {
-            param($file, $stop, $procs)
-            while (-not (Test-Path $stop)) {
-                $state = if (Get-Process -Name $procs -ErrorAction SilentlyContinue) { 'Running' } else { 'Stopped' }
-                Add-Content -Path $file -Value ('{0},{1}' -f [DateTime]::UtcNow.Ticks, $state)
-                Start-Sleep -Seconds 5
-            }
-        }
-        try { & $exe t0 --count $BlockSize --interval-sec $IntervalSec --profile bp --run-id $runId --window-min 100000 | Out-Null }
-        finally {
-            Set-Content -Path $stopFlag -Value 'stop'
-            $sampler | Wait-Job -Timeout 30 | Out-Null
-            $sampler | Remove-Job -Force
-            Remove-Item $stopFlag -ErrorAction SilentlyContinue
-        }
+        # AMA state is recorded in-process by Repro.Probe right before and after every probe (--record-ama).
+        & $exe t0 --count $BlockSize --interval-sec $IntervalSec --profile bp --run-id $runId --window-min 100000 --record-ama true --deadline-kst none | Out-Null
         $after = Get-AmaState
-        $flips = @(Get-Content $samples -ErrorAction SilentlyContinue | Where-Object { ($_ -split ',')[1] -ne $want }).Count
-        if ($flips -gt 0) { Log WARN ("Block {0} ({1}): AMA was not '{2}' in {3} of the 5-s samples (now '{4}'); probes in those periods are excluded." -f $n, $arm, $want, $flips, $after) }
-        $blocks += [pscustomobject]@{ n = $n; arm = $arm; runId = $runId; want = $want; samples = $samples }
-        Evt 't0ctrl.block' @{ block = $n; arm = $arm; blockRunId = $runId; amaBefore = $st; amaAfter = $after; mismatchedSamples = $flips } ($flips -eq 0)
+        if ($after -ne $want) { Log WARN ("Block {0} ({1}): AMA is '{2}' at the end of the block; probes that saw the wrong state are excluded." -f $n, $arm, $after) }
+        $blocks += [pscustomobject]@{ n = $n; arm = $arm; runId = $runId; want = $want }
+        Evt 't0ctrl.block' @{ block = $n; arm = $arm; blockRunId = $runId; amaBefore = $st; amaAfter = $after } ($after -eq $want)
+    }
     }
 }
 catch {
@@ -185,6 +183,17 @@ catch {
 finally {
     try { $st = Set-Ama 'ON' } catch { $st = "error: $($_.Exception.Message)" }
     Log $(if ($st -eq 'Running') { 'INFO' } else { 'FAIL' }) "AMA re-enabled at the end: agent $st."
+}
+
+if ($DryRunMinutes -gt 0) {
+    $df = Get-ChildItem (Join-Path $LogRoot "$ctrlId-dry") -Filter '*.jsonl' -ErrorAction SilentlyContinue | Select-Object -First 1
+    $dp = @(if ($df) { foreach ($line in [IO.File]::ReadAllLines($df.FullName)) { if ($line -match '"phase":"t0\.probe"') { $line | ConvertFrom-Json } } })
+    $okState = @($dp | Where-Object { $_.extra.amaBefore -eq 'Stopped' -and $_.extra.amaAfter -eq 'Stopped' }).Count
+    $pct = if ($dp.Count) { 100.0 * $okState / $dp.Count } else { 0 }
+    $pass = ($dp.Count -gt 0 -and $okState -eq $dp.Count)
+    Log RESULT ("Dry run: {0}/{1} probes saw AMA Stopped before and after ({2}%) -> {3}" -f $okState, $dp.Count, (F $pct), $(if ($pass) { 'PASS' } else { 'FAIL' }))
+    Remove-Item $marker -ErrorAction SilentlyContinue
+    exit $(if ($pass) { 0 } else { 1 })
 }
 
 # ------------------------------------------------------------------ analysis
@@ -197,8 +206,6 @@ foreach ($arm in 'OFF', 'ON') {
     foreach ($b in ($blocks | Where-Object { $_.arm -eq $arm })) {
         $f = Get-ChildItem (Join-Path $LogRoot $b.runId) -Filter '*.jsonl' -ErrorAction SilentlyContinue | Select-Object -First 1
         if (-not $f) { continue }
-        # AMA state samples (ticks,state) for per-probe validity: every sample in [probe end - duration - 5 s, probe end + 5 s] must match.
-        $smp = @(Get-Content $b.samples -ErrorAction SilentlyContinue | ForEach-Object { $p = $_ -split ','; [pscustomobject]@{ t = [long]$p[0]; s = $p[1] } })
         $probes = foreach ($line in [IO.File]::ReadAllLines($f.FullName)) {
             if ($line -notmatch '"phase":"t0\.probe"') { continue }
             $line | ConvertFrom-Json
@@ -207,10 +214,7 @@ foreach ($arm in 'OFF', 'ON') {
         foreach ($e in $probes) {
             $probeNo = [int](($e.step -replace '^probe#', ''))
             if ($probeNo -le $WarmupExclude) { $excluded++; continue }
-            $end = $(if ($e.tsUtc -is [DateTime]) { $e.tsUtc.ToUniversalTime().Ticks } else { ([DateTime]::Parse($e.tsUtc, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal)).Ticks })
-            $from = $end - [long](([double]$e.durationMs + 5000) * 10000); $to = $end + 50000000
-            $win = @($smp | Where-Object { $_.t -ge $from -and $_.t -le $to })
-            if ($win.Count -eq 0 -or @($win | Where-Object { $_.s -ne $b.want }).Count -gt 0) { $excludedState++; continue }
+            if ($e.extra.amaBefore -ne $b.want -or $e.extra.amaAfter -ne $b.want) { $excludedState++; continue }
             $good.Add($e)
         }
         $countable = @($probes).Count - [math]::Min($WarmupExclude, @($probes).Count)
