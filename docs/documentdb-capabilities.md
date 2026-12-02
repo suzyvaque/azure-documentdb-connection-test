@@ -54,7 +54,11 @@ Data: `calc_input_*` 44–50 KB documents sharded on `{ReqId: hashed}` with inde
   customer's peak update rate (~125k/min), with most of the cluster capacity unused.
 - Shard 0 carries ~2× the CPU of shard 1 under the same hashed workload (it also hosts the unsharded metadata collection
   and coordinates). Keep this in mind when sizing: the busiest shard sets the ceiling.
-- `<optional T7: update-only ceiling from 2 VMs>`
+- **Update-only ceiling (T7):** 2 × D16s_v5, 64 update threads each, ~300 B docs on the aged collection for 20 min:
+  **29.0 M updates, ~1.45 M/min (~24k/s), 0 errors** (~12× the customer's peak update rate). Server: shard 0 CPU avg
+  28 % / max 57 %, shard 1 avg 14 % / max 28 %, IOPS ~1.1k per shard, memory flat at 29 %. Client CPU was only 13 %, so
+  the limit was per-thread round-trip latency (64 synchronous threads per VM), not the cluster; the ceiling was still not
+  reached. Again shard 0 does ~2× the work of shard 1.
 
 ## 4. Query latency vs collection size (T3)
 
@@ -174,4 +178,5 @@ other operation in the process: one slow shape plus a small pool can look like a
 ## 8. Not covered
 
 - HA failover behaviour (no customer-triggerable failover was used), cross-region replicas, Entra ID auth.
-- Korea Central specifically (lab ran in West US 2); write ceiling of the cluster itself (the clients saturated first).
+- Korea Central specifically (lab ran in West US 2); the write ceiling of the cluster itself (T3/T7 reached ~7.2k mixed
+  writes/s and ~24k updates/s at ≤ 57 % CPU on the busiest shard; the client threads were the limit, not the cluster).
