@@ -146,7 +146,12 @@ function Update-ReproCluster {
     Start-Sleep -Seconds 20
     while ((Get-Date) -lt $deadline) {
         $c = Get-ReproCluster -Cfg $Cfg
-        if ($c.ProvisioningState -eq 'Succeeded') { return $null }
+        if ($c.ProvisioningState -eq 'Succeeded') {
+            # "Succeeded" alone is not enough: an async failure can leave the old value in place.
+            if ($Properties.highAvailability -and $c.HaMode -ne $Properties.highAvailability.targetMode) { return "provisioningState Succeeded but HA is '$($c.HaMode)' (requested '$($Properties.highAvailability.targetMode)')" }
+            if ($Properties.compute -and $c.Tier -ne $Properties.compute.tier) { return "provisioningState Succeeded but tier is '$($c.Tier)' (requested '$($Properties.compute.tier)')" }
+            return $null
+        }
         if ($c.ProvisioningState -in 'Failed', 'Canceled') { return "provisioningState=$($c.ProvisioningState)" }
         Start-Sleep -Seconds 30
     }
