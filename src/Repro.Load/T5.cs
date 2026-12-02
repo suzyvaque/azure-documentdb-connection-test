@@ -36,6 +36,8 @@ public static partial class Program
         var shapeWorkers = a.Int("shape-workers", 16);
         var shapeSec = a.Int("shape-sec", 120);
         var deadline = a.Str("deadline-kst", "23:30");
+        var steps = a.Ints("steps", "1,2,3,4");
+        var capArg = a.Int("cap-sec", 0);
         var loadVms = a.Int("load-vm-count", EnvInt("REPRO_LOAD_VM_COUNT"));
         a.EnsureAllUsed();
 
@@ -57,7 +59,7 @@ public static partial class Program
         var serverCancels = 0;
 
         // 1. explain per shape
-        foreach (var v in variants)
+        foreach (var v in steps.Contains(1) ? variants : [])
         {
             foreach (var s in Shapes(seeded[v]))
             {
@@ -74,7 +76,7 @@ public static partial class Program
         var unbounded = new List<(string V, Shape S)>();
         foreach (var v in variants) unbounded.Add((v, Shapes(seeded[v]).Single(s => s.Name == "fullScan")));
         unbounded.Add((big, Shapes(seeded[big]).Single(s => s.Name == "sortIdWalk")));
-        foreach (var (v, s) in unbounded)
+        foreach (var (v, s) in steps.Contains(2) ? unbounded : [])
         {
             if (run.Ct.IsCancellationRequested) break;
             var r = await RunOneAsync(conn, v, s, null, giveUp, run.Ct);
@@ -101,6 +103,7 @@ public static partial class Program
             run.Log.Event(new ReproEvent { Phase = "t5.unbounded", Step = $"{v}/{s.Name}", Ok = r.Error is null, DurationMs = r.Ms, ExType = r.Error?.GetType().Name, Message = Scrub.Text(r.Error?.Message),
                 Extra = new Dictionary<string, object?> { ["docs"] = c.Count, ["storageBytes"] = c.Size.StorageBytes, ["clientGaveUp"] = r.ClientGaveUp, ["code"] = (r.Error as MongoCommandException)?.Code } });
         }
+        if (capArg > 0 && capSec == 0) capSec = capArg;
         var cap = TimeSpan.FromSeconds(capSec > 0 ? Math.Round(capSec) : 120);
         var phase = TimeSpan.FromTicks(Math.Max(minPhase.Ticks, 3 * cap.Ticks));
         run.Log.Info($"Server cap used for phases: {cap.TotalSeconds:0} s ({(capSec > 0 ? "measured" : "not observed, assumed 120 s")}); phase length {phase.TotalMinutes:0.#} min.");
@@ -112,7 +115,7 @@ public static partial class Program
         PhaseStats? baseline = null;
         var plan = new List<(string Shape, int K)> { ("none", 0) };
         foreach (var sh in new[] { "fullScan", "walk3" }) foreach (var k in levels) plan.Add((sh, k));
-        foreach (var (shapeName, k) in plan)
+        foreach (var (shapeName, k) in steps.Contains(3) ? plan : [])
         {
             if (run.Ct.IsCancellationRequested) break;
             var step = $"{shapeName}x{k}";
@@ -141,7 +144,7 @@ public static partial class Program
         }
 
         // 4. query-shape before/after: same data, no index change
-        foreach (var shapeName in new[] { "walk3", "exact" })
+        foreach (var shapeName in steps.Contains(4) ? new[] { "walk3", "exact" } : [])
         {
             if (run.Ct.IsCancellationRequested) break;
             var seq = new List<double>();
@@ -224,10 +227,19 @@ public static partial class Program
         return new MongoClient(s);
     }
 
+    private static long _heavyNo;
+
+    /// <summary>
+    /// Customer-profile settings with a per-client capturing ClusterConfigurator: the ClusterKey differs, so every heavy
+    /// worker gets its OWN cluster/connection. (Identical settings would share one registry cluster with pool size 1 and
+    /// serialize all workers on a single connection - that measures client queuing, not the server.)
+    /// </summary>
     private static MongoClientSettings HeavySettings(string conn)
     {
         var s = ClientProfile.Parse("customer").BuildSettings(conn);
         s.ApplicationName = "repro-t5-scan";
+        var n = Interlocked.Increment(ref _heavyNo);
+        s.ClusterConfigurator = _ => { GC.KeepAlive(n); };
         return s;
     }
 

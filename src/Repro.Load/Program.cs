@@ -31,7 +31,7 @@ public static partial class Program
               [--profile customer|bp] [--load-vm-count N]    rates are TOTAL targets, divided by --load-vm-count
 
           t5  [--variants fresh,aged] [--scan-concurrency 1,4,16] [--min-phase-min 5] [--give-up-min 5]
-              [--probe-interval-ms 500] [--shape-workers 16] [--shape-sec 120] [--deadline-kst 23:30|none]
+              [--probe-interval-ms 500] [--shape-workers 16] [--shape-sec 120] [--steps 1,2,3,4] [--cap-sec N] [--deadline-kst 23:30|none]
               capability: query shape vs cost (exact / type mismatch / index walks / sort _id / skip / full scan),
               server time cap, heavy-query impact on indexed reads and handshakes, shape before/after
 
