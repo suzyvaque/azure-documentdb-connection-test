@@ -26,8 +26,8 @@ public static partial class Program
           t3  [--checkpoint-min 30] [--burst 50] [--checkpoints 0] [--target-ops 0] [--max-hours 6]
               [--profile customer|bp] [--load-vm-count N] [--deadline-kst 23:30|none]
               (run 'Repro.Aging churn --variant aged' in parallel to age the collection)
-          t4  [--idle-min 30,120] [--held-clients 32] [--rates 50,170,300] [--burst-sec 60] [--variants fresh,aged]
-              [--pause-sec 60] [--raw-share 0.1] [--deadline-kst 23:30|none] [--calc-ms 200] [--start-at <UTC ISO>] [--baseline-p99-ms X]
+          t4  [--idle-min 30] [--held-clients 32] [--rates 50,170,300] [--burst-sec 60] [--variants fresh,aged]
+              [--pause-sec 150] [--raw-share 1.0] [--deadline-kst 23:30|none] [--calc-ms 200] [--start-at <UTC ISO>] [--baseline-p99-ms X]
               [--profile customer|bp] [--load-vm-count N]    rates are TOTAL targets, divided by --load-vm-count
 
         Connection string: MONGO_CONN or Key Vault (REPRO_KV_NAME). Logs: REPRO_LOG_ROOT or L:\repro-logs.

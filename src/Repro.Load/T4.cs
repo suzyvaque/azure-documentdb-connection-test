@@ -25,13 +25,16 @@ public static partial class Program
     /// </summary>
     private static async Task<int> T4Async(Args a)
     {
-        var idleMins = a.Ints("idle-min", "30,120");
+        var idleMins = a.Ints("idle-min", "30");
         var heldClients = a.Int("held-clients", 32);
         var rates = a.Ints("rates", "50,170,300");
         var burstSec = a.Int("burst-sec", 60);
         var variants = a.List("variants", "fresh,aged").Select(Names.Check).ToArray();
-        var pause = TimeSpan.FromSeconds(a.Int("pause-sec", 60));
-        var rawShare = a.Dbl("raw-share", 0.1);
+        // Client-side TIME_WAIT (120 s on Windows) must clear between bursts: 150 conn/s/VM x 60 s = 9,000 ports.
+        var pause = TimeSpan.FromSeconds(a.Int("pause-sec", 150));
+        // 1.0 = every new connection is a raw full handshake that is closed afterwards. Driver tasks (< 1.0) use per-client
+        // clusters that MongoClient.Dispose() does not release in 3.11.1, so they exhaust CLIENT ports at high rates.
+        var rawShare = a.Dbl("raw-share", 1.0);
         var calc = TimeSpan.FromMilliseconds(a.Int("calc-ms", 200));
         var startAt = a.StrOrNull("start-at");
         var baselineP99 = a.Dbl("baseline-p99-ms", 0);
