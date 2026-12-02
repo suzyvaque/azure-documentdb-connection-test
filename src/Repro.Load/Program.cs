@@ -30,9 +30,10 @@ public static partial class Program
               [--pause-sec 150] [--raw-share 1.0] [--deadline-kst 23:30|none] [--calc-ms 200] [--start-at <UTC ISO>] [--baseline-p99-ms X]
               [--profile customer|bp] [--load-vm-count N]    rates are TOTAL targets, divided by --load-vm-count
 
-          t5  [--variants fresh,aged] [--scan-concurrency 1,4,16] [--phase-min 5] [--scan-max-min 20]
-              [--probe-interval-ms 500] [--index-build true] [--drop-index true] [--deadline-kst 23:30|none]
-              capability: full scan vs index, scan impact on indexed reads/handshakes, online index build
+          t5  [--variants fresh,aged] [--scan-concurrency 1,4,16] [--min-phase-min 5] [--give-up-min 5]
+              [--probe-interval-ms 500] [--shape-workers 16] [--shape-sec 120] [--deadline-kst 23:30|none]
+              capability: query shape vs cost (exact / type mismatch / index walks / sort _id / skip / full scan),
+              server time cap, heavy-query impact on indexed reads and handshakes, shape before/after
 
         Connection string: MONGO_CONN or Key Vault (REPRO_KV_NAME). Logs: REPRO_LOG_ROOT or L:\repro-logs.
         """;
