@@ -12,6 +12,12 @@
 
 Reproducible lab to reproduce an intermittent `MongoConnectionException` (inner `EndOfStreamException`) / 30 s connect timeout seen by a customer batch workload on Azure DocumentDB (formerly Azure Cosmos DB for MongoDB vCore), and to identify **which connection phase** fails.
 
+> **Update – root cause and capability perspective.** The customer's failures were traced to a query that walked the
+> `ReqId` index until the server's 120 s limit cancelled it (408 / code 50); an exact-match query shape fixed it. The lab
+> is now also used to characterize DocumentDB itself: see **[docs/documentdb-capabilities.md](docs/documentdb-capabilities.md)**
+> (connection capacity, idle behaviour, throughput headroom, query shape vs cost, operations) and the day-1 results in
+> [results/2026-12-01-wus2-day1.md](results/2026-12-01-wus2-day1.md).
+
 The earlier (June) metric-export script is kept unchanged in [legacy/2026-06-initial/](legacy/2026-06-initial/).
 
 ## Background (generic)
@@ -41,7 +47,9 @@ Every scenario is an independent CLI command. A *task* = create `MongoClient` â
 | T1 Idle drop | Connect, 1 query, idle N min (2/4/5/8/10/15/30/60/120, 3 reps), then `FindOne` on the same client. `bp` vs `customer` profile; all clients concurrent with staggered starts (~2.2 h). | `vm-probe` |
 | T2 Accumulation | 176 concurrent task slots, `--dispose false` (≤ 3 h) vs `true` (≤ 2 h) with a reduced port range (default); per-minute TCP state / ephemeral port / handle counts; stops 30 min after the first failure. | one `vm-load` |
 | T3 Degradation | Max-rate inserts/updates on `*_aged` until a cumulative op target (≤ 6 h/day, resumes next day); every 30 min an identical probe burst against aged and fresh collections. | `vm-load-*` |
-| T4 Monday burst | Hold pools idle 30 min and 2 h, then burst 50/170/300 new conn/s against aged and fresh; T0 runs in parallel (~2.9 h). | all VMs |
+| T4 Connection capacity | Hold pools idle 30 min, then 60 s bursts of 50/170/300 new full TLS + SCRAM connections/s (total across VMs) against fresh and aged, 150 s apart; handshake phases timed per connection. | all `vm-load` |
+| T5 Query shape vs cost | Explain per shape (exact, key type mismatch, prefix walks, skip/sort, full index walk, collection scan); server time cap; 1/4/16 concurrent collection scans / index walks while an indexed probe runs; walk vs exact throughput. | one `vm-load` |
+| T7 Update ceiling (optional) | Update-only churn (64 threads per VM) on both load VMs for 20 min; server CPU/IOPS. | all `vm-load` |
 
 **Success** = the target exception or the 30 s connect timeout is reproduced **and** the failing connection phase is identified.
 
@@ -158,9 +166,16 @@ dotnet run -c Release --project src\Repro.Probe -- t1
 dotnet run -c Release --project src\Repro.Aging -- churn --variant aged --target-ops 20000000 --duration-min 360
 dotnet run -c Release --project src\Repro.Load  -- t3 --checkpoint-min 30 --burst 50 --target-ops 20000000 --max-hours 6 --load-vm-count 2
 
-# T4 Monday burst (every vm-load, same --start-at; ~2.9 h): idle 30 min, bursts, then idle 2 h, bursts;
-# 50 / 170 / 300 new conn/s (TOTAL, split by --load-vm-count) against fresh and aged
+# T4 connection capacity (every vm-load, same --start-at): idle 30 min, then 60 s bursts of
+# 50 / 170 / 300 new conn/s (TOTAL, split by --load-vm-count) against fresh and aged, 150 s apart
 dotnet run -c Release --project src\Repro.Load -- t4 --load-vm-count 2 --start-at <UTC ISO time>
+
+# T5 query shape vs cost (one vm-load, ~1.5 h): 1 explain, 2 server time cap, 3 1/4/16 concurrent heavy
+# queries with an indexed probe, 4 walk vs exact throughput. --steps 3,4 --cap-sec 120 reruns part of it.
+dotnet run -c Release --project src\Repro.Load -- t5 --variants fresh,aged --scan-concurrency 1,4,16
+
+# T7 update-only ceiling (optional, every vm-load at the same time, 20 min)
+dotnet run -c Release --project src\Repro.Aging -- churn --variant aged --insert-threads 0 --update-threads 64 --duration-min 20
 ```
 
 `REPRODUCED` is only used for the target symptom: `MongoConnectionException` / `EndOfStreamException` / socket or IO errors, or the 30 s connect timeout. Other failures (DNS NXDOMAIN, auth, config) make a run `INCONCLUSIVE`. Unit checks: `dotnet test src\Repro.Tests`.
