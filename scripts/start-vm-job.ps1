@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Starts a long-running test on a lab VM as a SYSTEM scheduled task (survives run-command's 90-min limit
-    and the operator disconnecting). The VM first pulls the 'test' branch.
+    and the operator disconnecting). The VM first checks out -Branch (default 'test') at origin's head.
 
 .DESCRIPTION
     The command is written to C:\repro-jobs\{Name}.ps1 on the VM and run by task "Repro-{Name}" with the
@@ -19,6 +19,7 @@ param(
     [Parameter(Mandatory)][string]$VmName,
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]+$')][string]$Name,
     [string]$Command,
+    [ValidatePattern('^[A-Za-z0-9._/-]+$')][string]$Branch = 'test',
     [switch]$State
 )
 
@@ -50,7 +51,9 @@ $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($body))
 $s = @"
 New-Item -ItemType Directory -Force C:\repro-jobs | Out-Null
 Set-Location C:\repro
-git pull --ff-only origin test 2>&1 | Select-Object -Last 1
+git fetch -q origin $Branch 2>&1 | Out-Null
+git checkout -q -B $Branch origin/$Branch 2>&1 | Select-Object -Last 1
+'branch ' + (git rev-parse --abbrev-ref HEAD) + ' @ ' + (git rev-parse --short HEAD)
 [IO.File]::WriteAllText('C:\repro-jobs\$Name.ps1', [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('$b64')))
 Remove-Item 'C:\repro-jobs\$Name.log' -ErrorAction SilentlyContinue
 `$a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -ExecutionPolicy Bypass -File C:\repro-jobs\$Name.ps1' -WorkingDirectory 'C:\repro'
