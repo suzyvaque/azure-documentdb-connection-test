@@ -175,6 +175,8 @@ other operation in the process: one slow shape plus a small pool can look like a
   never reach the server. Recommendation: one `MongoClient` per process.
 - Client-side monitoring (`\TCPv4\Connections Established`, ephemeral port use) is needed in addition to server metrics.
 
+**Query engine vs MongoDB 8.0 (same data, same vCores):** see [query-engine-findings.md](query-engine-findings.md). Highlights: plans can be wrong for 10–30 min after a bulk load (a COLLSCAN on an indexed equality); no sort merge for `` + sort; ``/``/`` don't use indexes; `skip` + sort on `_id` is ~60× slower than MongoDB; index-walk queries were faster than MongoDB once warm.
+
 ## 8. Not covered
 
 - HA failover behaviour (no customer-triggerable failover was used), cross-region replicas, Entra ID auth.

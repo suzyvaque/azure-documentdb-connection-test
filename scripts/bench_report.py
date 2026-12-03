@@ -865,6 +865,8 @@ def build_html(events, sources, scrubbed, default_tier):
 <div class="tablewrap" id="detail"></div>
 
 <h2>쿼리 엔진 · 장시간 · 마이그레이션 (Q / L / M)</h2>
+<p class="small">주요 발견과 근거·해석(bulk load 직후 플랜 불안정, <code>$in</code>+sort의 SORT_MERGE 부재, 부정 연산자 COLLSCAN, 인덱스 walk 증가 곡선 등):
+<a href="https://github.com/suzyvaque/azure-documentdb-connection-test/blob/capabilities/docs/query-engine-findings.md">docs/query-engine-findings.md</a>. 아래 표는 검사별 원자료.</p>
 <div class="tablewrap">{results_table(results, ["Q", "L", "M"])}</div>
 
 <h2>스케일링 · HA 전환 (S / A)</h2>
