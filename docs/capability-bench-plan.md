@@ -220,6 +220,12 @@ transition anyway). The MongoDB VMs and load VMs are deallocated. MongoDB disks 
 the MongoDB VMs, disks, NICs and the lab CA secret, and verifies none remain. The existing lab and its paused
 2-shard cluster stay as decided.
 
+## Reporting
+
+1. `./scripts/bench-export.ps1 [-Days 7 | -Since <utc> -Until <utc>]` (lab config via `$env:REPRO_CONFIG`): read-only Log Analytics query of `bench.step` / `bench.result` / `bench.probe`, fills server CPU / memory / IOPS per step (DocumentDB: `AzureMetrics` Maximum; MongoDB: `Perf`, max across `mongo-*` nodes), scrubs host names / IPs / connection strings / GUIDs, writes `results/bench/bench-<yyyyMMdd>.json`.
+2. `python scripts/bench_report.py results/bench/*.json -o results/compare-documentdb-vs-mongodb.html` (stdlib only; Chart.js 4 from the CDN): ratio cards, ramp charts and tables with an M40–M80 tier selector.
+3. Synthetic sample: `python tests/bench/make_fixture.py` → `tests/bench/fixture-bench.json`; render it to `tests/bench/fixture-report.html` with step 2.
+
 ## Review changes (v3 → v4)
 
 | # | Review point | Change |

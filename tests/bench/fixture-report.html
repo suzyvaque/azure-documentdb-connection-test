@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Azure DocumentDB vs MongoDB 8.0 (self-managed) – same vCores</title>
+<style>
+:root{--cp-bg:#f7f4ef;--cp-bg-elevated:#fcfbf8;--cp-surface:#ffffff;--cp-surface-soft:#f5f5f5;--cp-border:#dedede;
+--cp-border-strong:#919191;--cp-text:#242424;--cp-text-muted:#5c5c5c;--cp-text-soft:#6f6f6f;--cp-accent:#b11f4b;
+--cp-accent-hover:#9a1a41;--sys-docdb:#b11f4b;--sys-mongo:#2f6f8f;--ok:#2e7d4f;--warn:#a05a00;--bad:#b3261e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cp-bg);color:var(--cp-text);font-family:"Noto Sans KR","Segoe UI",Aptos,Calibri,sans-serif;
+font-size:14px;line-height:1.5}
+code,.mono{font-family:Consolas,monospace}
+.wrap{max-width:1280px;margin:0 auto;padding:24px}
+header{background:var(--cp-bg-elevated);border:1px solid var(--cp-border);border-radius:12px;padding:24px;margin-bottom:20px}
+h1{margin:0 0 6px;font-size:26px}h2{font-size:19px;margin:28px 0 12px;border-bottom:2px solid var(--cp-accent);
+padding-bottom:6px;display:inline-block}h3{font-size:15px;margin:0 0 8px}
+.subtitle{color:var(--cp-text-muted);margin:0 0 12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:var(--cp-surface);border:1px solid var(--cp-border);border-radius:999px;padding:3px 12px;font-size:13px}
+.chip b{color:var(--cp-accent)}
+.tierbar{display:flex;gap:8px;align-items:center;margin:8px 0 4px}
+.tierbar button{font:inherit;padding:6px 16px;border-radius:8px;border:1px solid var(--cp-border-strong);
+background:var(--cp-surface);color:var(--cp-text);cursor:pointer}
+.tierbar button:hover:not(:disabled){border-color:var(--cp-accent-hover);color:var(--cp-accent-hover)}
+.tierbar button.active{background:var(--cp-accent);border-color:var(--cp-accent);color:#fff}
+.tierbar button:disabled{opacity:.4;cursor:not-allowed}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:14px}
+.card{background:var(--cp-surface);border:1px solid var(--cp-border);border-radius:12px;padding:16px}
+.card .metric{color:var(--cp-text-soft);font-size:12px;margin-bottom:8px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.side{border-left:4px solid var(--cp-border);padding:4px 10px;border-radius:4px}
+.side.docdb{border-color:var(--sys-docdb)}.side.mongo{border-color:var(--sys-mongo)}
+.side.win{background:var(--cp-surface-soft)}
+.side .sys{font-size:12px;color:var(--cp-text-muted)}
+.side .val{font-size:24px;font-weight:700}.side .val small{font-size:12px;font-weight:400;color:var(--cp-text-soft)}
+.side .sub{font-size:12px;color:var(--cp-text-soft)}
+.verdict{margin-top:10px;font-weight:600;color:var(--cp-accent)}.verdict.none{color:var(--cp-text-muted)}
+.badge{display:inline-block;font-size:11px;border-radius:6px;padding:0 6px;margin:2px 4px 0 0;border:1px solid var(--cp-border);
+background:var(--cp-surface-soft);color:var(--cp-text-muted)}
+.badge.warn{border-color:var(--warn);color:var(--warn)}.badge.flag,.badge.bad{border-color:var(--bad);color:var(--bad)}
+.badge.ok{border-color:var(--ok);color:var(--ok)}
+.charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:14px}
+.chartbox{background:var(--cp-surface);border:1px solid var(--cp-border);border-radius:12px;padding:14px}
+.canvaswrap{position:relative;height:260px}
+.empty{color:var(--cp-text-soft);padding:40px 0;text-align:center}
+table{width:100%;border-collapse:collapse;background:var(--cp-surface);border:1px solid var(--cp-border);font-size:13px}
+th,td{border-bottom:1px solid var(--cp-border);padding:6px 8px;text-align:left;vertical-align:top}
+th{background:var(--cp-surface-soft);font-weight:600}
+td.num{text-align:right;font-family:Consolas,monospace;white-space:nowrap}
+td.win{background:#f8e8ed;font-weight:700;color:var(--cp-accent)}
+td.neg{color:var(--bad)}td.strong{font-weight:700}
+.muted{color:var(--cp-text-muted)}.small{font-size:12px}
+ul.kv{list-style:none;margin:4px 0 0;padding:0;font-size:12px}ul.kv code{color:var(--cp-text-muted)}
+.plan code{font-size:11px;background:var(--cp-surface-soft);padding:1px 4px;border-radius:4px}
+.tablewrap{overflow-x:auto}
+footer{margin-top:32px;padding:18px;border-top:1px solid var(--cp-border-strong);color:var(--cp-text-muted);font-size:13px}
+footer ul{margin:4px 0 12px;padding-left:20px}
+a{color:var(--cp-accent)}a:hover{color:var(--cp-accent-hover)}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Azure DocumentDB vs MongoDB 8.0 (self-managed) – same vCores</h1>
+  <p class="subtitle">티어 M40, M50, M60, M80 · HA off / on · 클라이언트 드라이버 MongoDB.Driver 3.11.1 · 단계 길이 2분 · 같은 vCPU / RAM, 같은 클라이언트 VM과 코드 (연결 문자열만 다름)</p>
+  <div class="chips"><span class="chip">티어 <b>M40 · M50 · M60 · M80</b></span><span class="chip">runId <b>35개</b></span><span class="chip">반복 run <b>최대 2회</b></span><span class="chip">오류 합계 (ramp) <b>21,565</b></span><span class="chip">오류 합계 (probe) <b>1,257</b></span><span class="chip">이벤트 <b>397개</b></span></div>
+</header>
+
+<div class="tierbar" id="tierbar"><span class="muted">티어 선택:</span></div>
+
+<h2>핵심 비교 <span class="muted small tierlabel"></span></h2>
+<p class="muted small">비율은 항상 우세한 쪽 / 열세한 쪽. 차이가 5 % 미만이면 "차이 없음". 처리량 카드는 각 시스템의 최대 ops/s 단계와 그 단계의 p99.</p>
+<div class="cards" id="cards"></div>
+
+<h2>차트 <span class="muted small tierlabel"></span></h2>
+<div class="charts" id="charts"></div>
+
+<h2>테스트별 상세 <span class="muted small tierlabel"></span></h2>
+<p class="muted small">각 시스템의 최대 처리량 단계 기준 (H1은 첫 단계). 더 나은 값을 강조 (차이 5 % 이상일 때만).</p>
+<div class="tablewrap" id="detail"></div>
+
+<h2>쿼리 엔진 · 장시간 · 마이그레이션 (Q / L / M)</h2>
+<div class="tablewrap"><table><thead><tr><th>ID</th><th>Check</th><th>Azure DocumentDB</th><th>MongoDB 8.0</th><th>same / different</th></tr></thead><tbody><tr><td class="mono">Q1</td><td>sort + limit<div class="muted small">M50 · HA off</div></td><td><span class="badge warn">different</span><ul class="kv"><li><code>docsExamined</code> 250,000</li><li><code>p99Ms</code> 1,800</li></ul><div class="plan"><code>SORT &gt; IXSCAN</code></div></td><td><span class="badge warn">different</span><ul class="kv"><li><code>docsExamined</code> 20</li><li><code>p99Ms</code> 3.20</li></ul><div class="plan"><code>LIMIT &gt; FETCH &gt; IXSCAN</code></div></td><td><span class="badge warn">different</span></td></tr><tr><td class="mono">Q6</td><td>plan choice / hint<div class="muted small">M50 · HA off</div></td><td><span class="badge ok">same</span><ul class="kv"><li><code>hintHonoured</code> yes</li><li><code>p99Ms</code> 12</li></ul></td><td><span class="badge ok">same</span><ul class="kv"><li><code>hintHonoured</code> yes</li><li><code>p99Ms</code> 11</li></ul></td><td><span class="badge ok">same</span></td></tr><tr><td class="mono">Q14</td><td>statistics warm-up<div class="muted small">M50 · HA off</div></td><td><span class="badge warn">different</span><ul class="kv"><li><code>planChangedAfter30min</code> yes</li><li><code>p99BeforeMs</code> 900</li><li><code>p99AfterMs</code> 40</li></ul></td><td><span class="badge warn">different</span><ul class="kv"><li><code>planChangedAfter30min</code> no</li><li><code>p99BeforeMs</code> 35</li><li><code>p99AfterMs</code> 34</li></ul></td><td><span class="badge warn">different</span></td></tr><tr><td class="mono">Q15</td><td>aggregation $set<div class="muted small">M50 · HA off</div></td><td><span class="badge bad">unsupported</span><ul class="kv"><li><code>error</code> CommandNotSupported</li></ul></td><td><span class="badge ok">supported</span><ul class="kv"><li><code>p99Ms</code> 4.10</li></ul></td><td><span class="badge warn">different</span></td></tr><tr><td class="mono">Q16</td><td>growth to timeout<div class="muted small">M50 · HA off</div></td><td><span class="badge warn">different</span><ul class="kv"><li><code>rows@30s</code> 5M</li><li><code>rows@120s</code> 20M (extrapolated)</li><li><code>p99Ms@1M</code> 2,100</li><li><code>p99Ms@5M</code> 31,000</li><li><code>p99Ms@20M</code> 118,000</li><li><code>indexedP99Ms@20M</code> 14.20</li></ul><details><summary>+1</summary><ul class="kv"><li><code>exactMatchP99Ms@20M</code> 3.10</li></ul></details><div class="plan"><code>SINGLE_SHARD &gt; FETCH &gt; IXSCAN</code></div></td><td><span class="badge warn">different</span><ul class="kv"><li><code>rows@30s</code> 20M</li><li><code>rows@120s</code> none</li><li><code>p99Ms@1M</code> 650</li><li><code>p99Ms@5M</code> 7,900</li><li><code>p99Ms@20M</code> 29,500</li><li><code>indexedP99Ms@20M</code> 9.80</li></ul><details><summary>+1</summary><ul class="kv"><li><code>exactMatchP99Ms@20M</code> 2.40</li></ul></details><div class="plan"><code>FETCH &gt; IXSCAN</code></div></td><td><span class="badge warn">different</span></td></tr><tr><td class="mono">L1</td><td>update churn 60 min<div class="muted small">M50 · HA off</div></td><td><span class="badge warn">different</span><ul class="kv"><li><code>storageGrowthPct</code> 38</li><li><code>p99DriftPct</code> 22</li></ul></td><td><span class="badge warn">different</span><ul class="kv"><li><code>storageGrowthPct</code> 9</li><li><code>p99DriftPct</code> 6</li></ul></td><td><span class="badge warn">different</span></td></tr><tr><td class="mono">L3</td><td>compression<div class="muted small">M50 · HA off</div></td><td><span class="badge warn">different</span><ul class="kv"><li><code>dataGB</code> 10</li><li><code>storageGB</code> 8.30</li><li><code>ratioPct</code> 17</li></ul></td><td><span class="badge warn">different</span><ul class="kv"><li><code>dataGB</code> 10</li><li><code>storageGB</code> 6.40</li><li><code>ratioPct</code> 36</li></ul></td><td><span class="badge warn">different</span></td></tr><tr><td class="mono">M1</td><td>mongodump / mongorestore<div class="muted small">M50 · HA off</div></td><td><span class="badge ok">supported</span><ul class="kv"><li><code>GBperHour</code> 62</li><li><code>failedOptions</code> --oplogReplay</li></ul></td><td><span class="badge soft">n/a</span><ul class="kv"></ul></td><td><span class="badge warn">different</span></td></tr><tr><td class="mono">M2</td><td>change streams<div class="muted small">M50 · HA off</div></td><td><span class="badge ok">supported</span><ul class="kv"><li><code>lagP99Ms</code> 850</li></ul></td><td><span class="badge ok">supported</span><ul class="kv"><li><code>lagP99Ms</code> 120</li></ul></td><td><span class="badge ok">same</span></td></tr></tbody></table></div>
+
+<h2>스케일링 · HA 전환 (S / A)</h2>
+<h3>연속성 프로브 – worst gap per transition</h3>
+<div class="chartbox" id="probe-chart"></div>
+<p></p>
+<div class="tablewrap"><table><thead><tr><th>Transition</th><th>System</th><th>retryWrites</th><th>duration s</th><th>attempts</th><th>errors</th><th>worst gap ms</th><th>gaps &gt; 1 s</th><th>gaps &gt; 5 s</th><th>p99 ms</th><th>max ms</th><th>new-conn errors</th><th>errorsByType</th></tr></thead><tbody><tr><td>S1 M50-&gt;M60 HA off</td><td>Azure DocumentDB </td><td class="mono">false</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">20</td><td class="num strong">8,000</td><td class="num">1</td><td class="num">1</td><td class="num">8.50</td><td class="num">8,030</td><td class="num">5</td><td class="small mono">MongoConnectionException 20</td></tr><tr><td>S1 M50-&gt;M60 HA off</td><td>Azure DocumentDB </td><td class="mono">true</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">8</td><td class="num strong">3,200</td><td class="num">1</td><td class="num">0</td><td class="num">8.50</td><td class="num">3,230</td><td class="num">2</td><td class="small mono">MongoConnectionException 8</td></tr><tr><td>S1 M50-&gt;M60 HA off</td><td>MongoDB 8.0 <span class="badge soft">downtime by design</span></td><td class="mono">false</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">237</td><td class="num strong">95,000</td><td class="num">1</td><td class="num">1</td><td class="num">8.50</td><td class="num">95,030</td><td class="num">59</td><td class="small mono">MongoConnectionException 237</td></tr><tr><td>S1 M50-&gt;M60 HA off</td><td>MongoDB 8.0 <span class="badge soft">downtime by design</span></td><td class="mono">true</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">95</td><td class="num strong">38,000</td><td class="num">1</td><td class="num">1</td><td class="num">8.50</td><td class="num">38,030</td><td class="num">23</td><td class="small mono">MongoConnectionException 95</td></tr><tr><td>S1 M60-&gt;M80 HA off</td><td>Azure DocumentDB </td><td class="mono">false</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">23</td><td class="num strong">9,500</td><td class="num">1</td><td class="num">1</td><td class="num">8.50</td><td class="num">9,530</td><td class="num">5</td><td class="small mono">MongoConnectionException 23</td></tr><tr><td>S1 M60-&gt;M80 HA off</td><td>Azure DocumentDB </td><td class="mono">true</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">9</td><td class="num strong">3,800</td><td class="num">1</td><td class="num">0</td><td class="num">8.50</td><td class="num">3,830</td><td class="num">2</td><td class="small mono">MongoConnectionException 9</td></tr><tr><td>S1 M60-&gt;M80 HA off</td><td>MongoDB 8.0 <span class="badge soft">downtime by design</span></td><td class="mono">false</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">275</td><td class="num strong">110,000</td><td class="num">1</td><td class="num">1</td><td class="num">8.50</td><td class="num">110,030</td><td class="num">68</td><td class="small mono">MongoConnectionException 275</td></tr><tr><td>S1 M60-&gt;M80 HA off</td><td>MongoDB 8.0 <span class="badge soft">downtime by design</span></td><td class="mono">true</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">110</td><td class="num strong">44,000</td><td class="num">1</td><td class="num">1</td><td class="num">8.50</td><td class="num">44,030</td><td class="num">27</td><td class="small mono">MongoConnectionException 110</td></tr><tr><td>S2 M80-&gt;M40 HA off</td><td>Azure DocumentDB </td><td class="mono">false</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">17</td><td class="num strong">7,000</td><td class="num">1</td><td class="num">1</td><td class="num">8.50</td><td class="num">7,030</td><td class="num">4</td><td class="small mono">MongoConnectionException 17</td></tr><tr><td>S2 M80-&gt;M40 HA off</td><td>Azure DocumentDB </td><td class="mono">true</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">7</td><td class="num strong">2,800</td><td class="num">1</td><td class="num">0</td><td class="num">8.50</td><td class="num">2,830</td><td class="num">1</td><td class="small mono">MongoConnectionException 7</td></tr><tr><td>S2 M80-&gt;M40 HA off</td><td>MongoDB 8.0 <span class="badge soft">downtime by design</span></td><td class="mono">false</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">255</td><td class="num strong">102,000</td><td class="num">1</td><td class="num">1</td><td class="num">8.50</td><td class="num">102,030</td><td class="num">63</td><td class="small mono">MongoConnectionException 255</td></tr><tr><td>S2 M80-&gt;M40 HA off</td><td>MongoDB 8.0 <span class="badge soft">downtime by design</span></td><td class="mono">true</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">102</td><td class="num strong">40,800</td><td class="num">1</td><td class="num">1</td><td class="num">8.50</td><td class="num">40,830</td><td class="num">25</td><td class="small mono">MongoConnectionException 102</td></tr><tr><td>S3 enable HA at M40</td><td>Azure DocumentDB </td><td class="mono">false</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">0</td><td class="num strong">150</td><td class="num">0</td><td class="num">0</td><td class="num">8.50</td><td class="num">180</td><td class="num">0</td><td class="small mono">—</td></tr><tr><td>S3 enable HA at M40</td><td>Azure DocumentDB </td><td class="mono">true</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">0</td><td class="num strong">150</td><td class="num">0</td><td class="num">0</td><td class="num">8.50</td><td class="num">180</td><td class="num">0</td><td class="small mono">—</td></tr><tr><td>S3 enable HA at M40</td><td>MongoDB 8.0 </td><td class="mono">false</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">0</td><td class="num strong">150</td><td class="num">0</td><td class="num">0</td><td class="num">8.50</td><td class="num">180</td><td class="num">0</td><td class="small mono">—</td></tr><tr><td>S3 enable HA at M40</td><td>MongoDB 8.0 </td><td class="mono">true</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">0</td><td class="num strong">150</td><td class="num">0</td><td class="num">0</td><td class="num">8.50</td><td class="num">180</td><td class="num">0</td><td class="small mono">—</td></tr><tr><td>S4 M40-&gt;M50 HA on</td><td>Azure DocumentDB </td><td class="mono">false</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">15</td><td class="num strong">6,000</td><td class="num">1</td><td class="num">1</td><td class="num">8.50</td><td class="num">6,030</td><td class="num">3</td><td class="small mono">MongoConnectionException 15</td></tr><tr><td>S4 M40-&gt;M50 HA on</td><td>Azure DocumentDB </td><td class="mono">true</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">6</td><td class="num strong">2,400</td><td class="num">1</td><td class="num">0</td><td class="num">8.50</td><td class="num">2,430</td><td class="num">1</td><td class="small mono">MongoConnectionException 6</td></tr><tr><td>S4 M40-&gt;M50 HA on</td><td>MongoDB 8.0 </td><td class="mono">false</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">22</td><td class="num strong">9,000</td><td class="num">1</td><td class="num">1</td><td class="num">8.50</td><td class="num">9,030</td><td class="num">5</td><td class="small mono">MongoConnectionException 22</td></tr><tr><td>S4 M40-&gt;M50 HA on</td><td>MongoDB 8.0 </td><td class="mono">true</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">9</td><td class="num strong">3,600</td><td class="num">1</td><td class="num">0</td><td class="num">8.50</td><td class="num">3,630</td><td class="num">2</td><td class="small mono">MongoConnectionException 9</td></tr><tr><td>S5 M50-&gt;M40 HA on</td><td>Azure DocumentDB </td><td class="mono">false</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">13</td><td class="num strong">5,500</td><td class="num">1</td><td class="num">1</td><td class="num">8.50</td><td class="num">5,530</td><td class="num">3</td><td class="small mono">MongoConnectionException 13</td></tr><tr><td>S5 M50-&gt;M40 HA on</td><td>Azure DocumentDB </td><td class="mono">true</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">5</td><td class="num strong">2,200</td><td class="num">1</td><td class="num">0</td><td class="num">8.50</td><td class="num">2,230</td><td class="num">1</td><td class="small mono">MongoConnectionException 5</td></tr><tr><td>S5 M50-&gt;M40 HA on</td><td>MongoDB 8.0 </td><td class="mono">false</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">21</td><td class="num strong">8,500</td><td class="num">1</td><td class="num">1</td><td class="num">8.50</td><td class="num">8,530</td><td class="num">5</td><td class="small mono">MongoConnectionException 21</td></tr><tr><td>S5 M50-&gt;M40 HA on</td><td>MongoDB 8.0 </td><td class="mono">true</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">8</td><td class="num strong">3,400</td><td class="num">1</td><td class="num">0</td><td class="num">8.50</td><td class="num">3,430</td><td class="num">2</td><td class="small mono">MongoConnectionException 8</td></tr><tr><td>S6 disable HA at M40</td><td>Azure DocumentDB </td><td class="mono">false</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">0</td><td class="num strong">150</td><td class="num">0</td><td class="num">0</td><td class="num">8.50</td><td class="num">180</td><td class="num">0</td><td class="small mono">—</td></tr><tr><td>S6 disable HA at M40</td><td>Azure DocumentDB </td><td class="mono">true</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">0</td><td class="num strong">150</td><td class="num">0</td><td class="num">0</td><td class="num">8.50</td><td class="num">180</td><td class="num">0</td><td class="small mono">—</td></tr><tr><td>S6 disable HA at M40</td><td>MongoDB 8.0 </td><td class="mono">false</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">0</td><td class="num strong">400</td><td class="num">0</td><td class="num">0</td><td class="num">8.50</td><td class="num">430</td><td class="num">0</td><td class="small mono">—</td></tr><tr><td>S6 disable HA at M40</td><td>MongoDB 8.0 </td><td class="mono">true</td><td class="num">1,200</td><td class="num">48,000</td><td class="num">0</td><td class="num strong">160</td><td class="num">0</td><td class="num">0</td><td class="num">8.50</td><td class="num">190</td><td class="num">0</td><td class="small mono">—</td></tr></tbody></table></div>
+<h3 style="margin-top:16px">HA 동작 검사 (A)</h3>
+<div class="tablewrap"><table><thead><tr><th>ID</th><th>Check</th><th>Azure DocumentDB</th><th>MongoDB 8.0</th><th>same / different</th></tr></thead><tbody><tr><td class="mono">A2</td><td>failover<div class="muted small">M40 · HA on</div></td><td><span class="badge soft">n/a</span><ul class="kv"><li><code>note</code> no customer-triggerable failover</li></ul></td><td><span class="badge ok">supported</span><ul class="kv"><li><code>stepDownGapMs</code> 4,200</li><li><code>restartGapMs</code> 11,800</li></ul></td><td><span class="badge warn">different</span></td></tr><tr><td class="mono">A2</td><td>failover<div class="muted small">M50 · HA on</div></td><td><span class="badge soft">n/a</span><ul class="kv"><li><code>note</code> no customer-triggerable failover</li></ul></td><td><span class="badge ok">supported</span><ul class="kv"><li><code>stepDownGapMs</code> 4,200</li><li><code>restartGapMs</code> 11,800</li></ul></td><td><span class="badge warn">different</span></td></tr><tr><td class="mono">A3</td><td>reads on standby<div class="muted small">M50 · HA on</div></td><td><span class="badge bad">unsupported</span><ul class="kv"></ul></td><td><span class="badge ok">supported</span><ul class="kv"><li><code>secondaryP99Ms</code> 3.40</li></ul></td><td><span class="badge warn">different</span></td></tr><tr><td class="mono">A4</td><td>read-after-write<div class="muted small">M50 · HA on</div></td><td><span class="badge soft">n/a</span><ul class="kv"><li><code>staleReadPct</code> 0</li></ul></td><td><span class="badge warn">different</span><ul class="kv"><li><code>staleReadPct</code> 0.80</li><li><code>secondaryLagP99Ms</code> 210</li></ul></td><td><span class="badge warn">different</span></td></tr></tbody></table></div>
+
+<h2>HA on vs off (A1)</h2>
+<p class="muted small">각 시스템의 최대 처리량 단계 기준. Δ = HA on 대비 HA off 변화 (빨간색 = 5 % 이상 악화).</p>
+<div class="tablewrap"><table><thead><tr><th>Tier</th><th>Test</th><th>System</th><th>peak ops/s HA off</th><th>HA on</th><th>Δ</th><th>p99 ms HA off</th><th>HA on</th><th>Δ</th></tr></thead><tbody><tr><td>M40</td><td class="mono">H5 cold</td><td>Azure DocumentDB</td><td class="num">4,495</td><td class="num">4,360</td><td class="num">-3 %</td><td class="num">12.6</td><td class="num">12.6</td><td class="num">+0 %</td></tr><tr><td>M40</td><td class="mono">H5 cold</td><td>MongoDB 8.0</td><td class="num">5,494</td><td class="num">5,329</td><td class="num">-3 %</td><td class="num">9.80</td><td class="num">9.80</td><td class="num">+0 %</td></tr><tr><td>M40</td><td class="mono">H6 update</td><td>Azure DocumentDB</td><td class="num">3,496</td><td class="num">2,622</td><td class="num neg">-25 %</td><td class="num">17.6</td><td class="num">17.6</td><td class="num">+0 %</td></tr><tr><td>M40</td><td class="mono">H6 update</td><td>MongoDB 8.0</td><td class="num">4,745</td><td class="num">3,084</td><td class="num neg">-35 %</td><td class="num">13.7</td><td class="num">13.7</td><td class="num">+0 %</td></tr><tr><td>M40</td><td class="mono">H6 insert</td><td>Azure DocumentDB</td><td class="num">899</td><td class="num">674</td><td class="num neg">-25 %</td><td class="num">37.8</td><td class="num">37.8</td><td class="num">+0 %</td></tr><tr><td>M40</td><td class="mono">H6 insert</td><td>MongoDB 8.0</td><td class="num">869</td><td class="num">565</td><td class="num neg">-35 %</td><td class="num">29.4</td><td class="num">29.4</td><td class="num">+0 %</td></tr><tr><td>M40</td><td class="mono">H7 task</td><td>Azure DocumentDB</td><td class="num">450</td><td class="num">338</td><td class="num neg">-25 %</td><td class="num">166</td><td class="num">166</td><td class="num">+0 %</td></tr><tr><td>M40</td><td class="mono">H7 task</td><td>MongoDB 8.0</td><td class="num">650</td><td class="num">422</td><td class="num neg">-35 %</td><td class="num">120</td><td class="num">120</td><td class="num">+0 %</td></tr><tr><td>M50</td><td class="mono">H5 cold</td><td>Azure DocumentDB</td><td class="num">8,933</td><td class="num">8,720</td><td class="num">-2 %</td><td class="num">12.6</td><td class="num">12.6</td><td class="num">+0 %</td></tr><tr><td>M50</td><td class="mono">H5 cold</td><td>MongoDB 8.0</td><td class="num">11,007</td><td class="num">10,658</td><td class="num">-3 %</td><td class="num">9.80</td><td class="num">9.80</td><td class="num">+0 %</td></tr><tr><td>M50</td><td class="mono">H6 update</td><td>Azure DocumentDB</td><td class="num">6,964</td><td class="num">5,244</td><td class="num neg">-25 %</td><td class="num">17.6</td><td class="num">17.6</td><td class="num">+0 %</td></tr><tr><td>M50</td><td class="mono">H6 update</td><td>MongoDB 8.0</td><td class="num">9,437</td><td class="num">6,168</td><td class="num neg">-35 %</td><td class="num">13.7</td><td class="num">13.7</td><td class="num">+0 %</td></tr><tr><td>M50</td><td class="mono">H6 insert</td><td>Azure DocumentDB</td><td class="num">1,804</td><td class="num">1,348</td><td class="num neg">-25 %</td><td class="num">37.8</td><td class="num">37.8</td><td class="num">+0 %</td></tr><tr><td>M50</td><td class="mono">H6 insert</td><td>MongoDB 8.0</td><td class="num">1,966</td><td class="num">1,130</td><td class="num neg">-43 %</td><td class="num">29.4</td><td class="num">29.4</td><td class="num">+0 %</td></tr><tr><td>M50</td><td class="mono">H7 task</td><td>Azure DocumentDB</td><td class="num">891</td><td class="num">675</td><td class="num neg">-24 %</td><td class="num">166</td><td class="num">166</td><td class="num">+0 %</td></tr><tr><td>M50</td><td class="mono">H7 task</td><td>MongoDB 8.0</td><td class="num">1,296</td><td class="num">845</td><td class="num neg">-35 %</td><td class="num">120</td><td class="num">120</td><td class="num">+0 %</td></tr></tbody></table></div>
+
+<footer>
+  <h3>측정 참고</h3>
+  <ul><li>M40: 단일 run (single run)</li><li>M50: H2, H5, H6, H7 는 2회 반복 run의 평균 (±x % = 두 run의 범위 절반), 나머지는 단일 run</li><li>M60: 단일 run (single run)</li><li>M80: 단일 run (single run)</li></ul>
+  <b>client-bound</b> (최대 처리량 단계에서 load VM CPU &gt; 70 %: 서버 한계가 아니라 클라이언트 한계일 수 있음)
+  <ul><li>M80 HA off Azure DocumentDB H5 cold (client CPU 78 %)</li></ul>
+  <b>반복 run 차이 &gt; 15 %</b> (계획상 세 번째 run으로 판정)
+  <ul><li>M50 MongoDB 8.0 H6 insert in-flight 2,048 (run 차이 26 %)</li></ul>
+  <ul>
+    <li>MongoDB 단일 노드 VM 크기 변경(S1 / S2)은 HA 없이는 온라인 방법이 없으므로 <b>downtime by design</b>: gap은 참고용이며 순위에 쓰지 않음. 공정한 온라인 스케일링 비교는 S4 / S5.</li>
+    <li>Server CPU / memory / IOPS: 측정 구간을 1분 단위로 넓힌 최댓값. DocumentDB는 Azure Monitor 메트릭(Maximum), MongoDB는 노드 성능 카운터이며 export 시점에 현재 primary를 알 수 없어 <b>모든 mongo 노드 중 최댓값</b> (IOPS는 데이터 디스크 합계). 값이 없으면 "—".</li>
+    <li>여러 load VM이 같은 단계를 실행하면 ops/s·in-flight·오류는 합산, 백분위수는 VM 중 최댓값 (보수적).</li>
+    <li>±x % = 반복 run 간 ops/s 범위의 절반 / 평균. 오류 수는 run 합계.</li>
+    <li>H2 "max sustained" = 목표 속도의 95 % 이상을 오류 1 % 이하로 달성한 가장 높은 단계.</li>
+  </ul>
+  <h3>데이터 출처</h3>
+  <ul>
+    <li>Log Analytics <code>ReproEvents_CL</code> (phase <code>bench.step</code> / <code>bench.result</code> / <code>bench.probe</code>), export: <code>scripts/bench-export.ps1</code></li>
+    <li>입력 파일: fixture-bench.json</li>
+    <li>스크럽된 필드: 0개 (호스트 이름 / IP / 연결 문자열 형태의 값)</li>
+  </ul>
+  <p>생성 시각: 2026-12-03 07:15 UTC · scripts/bench_report.py</p>
+</footer>
+</div>
+<script type="application/json" id="bench-data">{"tierOrder":["M40","M50","M60","M80"],"tierList":["M40","M50","M60","M80"],"defaultTier":"M50","noDiffPct":5.0,"rampCharts":[{"key":"H5-cold","title":"H5 FindOne · cold keys"},{"key":"H5-hot","title":"H5 FindOne · hot keys"},{"key":"H6-update","title":"H6 update ~300 B"},{"key":"H6-insert","title":"H6 insert 47 KB"}],"tiers":{"M40":{"ha":"off","runs":1,"cards":[{"title":"H5 FindOne · cold keys","metric":"peak throughput","cells":{"docdb":{"value":"4,495","unit":"ops/s","sub":"p99 12.6 ms · in-flight 2,048","badges":[]},"mongo":{"value":"5,494","unit":"ops/s","sub":"p99 9.80 ms · in-flight 2,048","badges":[]}},"cmp":{"text":"MongoDB 8.0 1.2× 더 높음","winner":"mongo","ratio":1.22}},{"title":"H6 update ~300 B","metric":"peak throughput","cells":{"docdb":{"value":"3,496","unit":"ops/s","sub":"p99 17.6 ms · in-flight 2,048","badges":[]},"mongo":{"value":"4,745","unit":"ops/s","sub":"p99 13.7 ms · in-flight 2,048","badges":[]}},"cmp":{"text":"MongoDB 8.0 1.4× 더 높음","winner":"mongo","ratio":1.36}},{"title":"H6 insert 47 KB","metric":"peak throughput","cells":{"docdb":{"value":"899","unit":"ops/s","sub":"p99 37.8 ms · in-flight 2,048","badges":[]},"mongo":{"value":"869","unit":"ops/s","sub":"p99 29.4 ms · in-flight 2,048","badges":[]}},"cmp":{"text":"차이 없음 (< 5 %)","winner":null,"ratio":1.03}},{"title":"H7 customer task","metric":"peak throughput","cells":{"docdb":{"value":"450","unit":"ops/s","sub":"p99 166 ms · in-flight 176","badges":[]},"mongo":{"value":"650","unit":"ops/s","sub":"p99 120 ms · in-flight 176","badges":[]}},"cmp":{"text":"MongoDB 8.0 1.4× 더 높음","winner":"mongo","ratio":1.44}}],"charts":{"H5-cold":{"labels":[64,128,256,512,1024,2048],"ops":[{"system":"docdb","data":[864.5,1562.9,2583.0,3683.4,4351.8,4495.1]},{"system":"mongo","data":[1056.6,1910.3,3157.0,4501.9,5318.9,5494.0]}],"p99":[{"system":"docdb","data":[3.45,3.74,4.33,5.51,7.88,12.6]},{"system":"mongo","data":[2.68,2.91,3.37,4.29,6.12,9.8]}]},"H6-update":{"labels":[64,128,256,512,1024,2048],"ops":[{"system":"docdb","data":[672.4,1215.6,2009.0,2864.9,3384.7,3496.2]},{"system":"mongo","data":[912.5,1649.8,2726.5,3888.0,4593.6,4744.8]}],"p99":[{"system":"docdb","data":[4.82,5.24,6.06,7.72,11.03,17.64]},{"system":"mongo","data":[3.75,4.07,4.72,6.0,8.57,13.72]}]},"H6-insert":{"labels":[64,128,256,512,1024,2048],"ops":[{"system":"docdb","data":[172.9,312.6,516.6,736.7,870.4,899.0]},{"system":"mongo","data":[167.1,302.2,499.4,712.1,841.3,869.1]}],"p99":[{"system":"docdb","data":[10.34,11.22,12.99,16.54,23.62,37.8]},{"system":"mongo","data":[8.04,8.73,10.11,12.86,18.37,29.4]}]}},"detail":[{"test":"H5","variant":"cold","cells":{"docdb":{"ops":4495.1,"avg":4.14,"p99":12.6,"p999":21.6,"inflight":2048.0,"target":null,"srvCpu":null,"srvMem":null,"srvIops":null,"badges":[]},"mongo":{"ops":5494.0,"avg":3.22,"p99":9.8,"p999":16.8,"inflight":2048.0,"target":null,"srvCpu":null,"srvMem":null,"srvIops":null,"badges":[]}}},{"test":"H6","variant":"insert","cells":{"docdb":{"ops":899.0,"avg":12.42,"p99":37.8,"p999":64.8,"inflight":2048.0,"target":null,"srvCpu":null,"srvMem":null,"srvIops":null,"badges":[]},"mongo":{"ops":869.1,"avg":9.66,"p99":29.4,"p999":50.4,"inflight":2048.0,"target":null,"srvCpu":null,"srvMem":null,"srvIops":null,"badges":[]}}},{"test":"H6","variant":"update","cells":{"docdb":{"ops":3496.2,"avg":5.8,"p99":17.64,"p999":30.24,"inflight":2048.0,"target":null,"srvCpu":null,"srvMem":null,"srvIops":null,"badges":[]},"mongo":{"ops":4744.8,"avg":4.51,"p99":13.72,"p999":23.52,"inflight":2048.0,"target":null,"srvCpu":null,"srvMem":null,"srvIops":null,"badges":[]}}},{"test":"H7","variant":"task","cells":{"docdb":{"ops":450.0,"avg":54.62,"p99":166.25,"p999":285.0,"inflight":176.0,"target":null,"srvCpu":70.0,"srvMem":65.0,"srvIops":4000.0,"badges":[]},"mongo":{"ops":650.0,"avg":39.33,"p99":119.7,"p999":205.2,"inflight":176.0,"target":null,"srvCpu":70.0,"srvMem":65.0,"srvIops":4000.0,"badges":[]}}}]},"M50":{"ha":"off","runs":2,"cards":[{"title":"H5 FindOne · cold keys","metric":"peak throughput","cells":{"docdb":{"value":"8,933","unit":"ops/s","sub":"p99 12.6 ms · in-flight 2,048","badges":[{"t":"±1 % (2 runs)","c":"soft"}]},"mongo":{"value":"11,007","unit":"ops/s","sub":"p99 9.80 ms · in-flight 2,048","badges":[{"t":"±0 % (2 runs)","c":"soft"}]}},"cmp":{"text":"MongoDB 8.0 1.2× 더 높음","winner":"mongo","ratio":1.23}},{"title":"H5 FindOne · hot keys","metric":"peak throughput","cells":{"docdb":{"value":"29,968","unit":"ops/s","sub":"p99 7.00 ms · in-flight 2,048","badges":[]},"mongo":{"value":"41,954","unit":"ops/s","sub":"p99 5.60 ms · in-flight 2,048","badges":[]}},"cmp":{"text":"MongoDB 8.0 1.4× 더 높음","winner":"mongo","ratio":1.4}},{"title":"H6 update ~300 B","metric":"peak throughput","cells":{"docdb":{"value":"6,964","unit":"ops/s","sub":"p99 17.6 ms · in-flight 2,048","badges":[{"t":"±0 % (2 runs)","c":"soft"}]},"mongo":{"value":"9,437","unit":"ops/s","sub":"p99 13.7 ms · in-flight 2,048","badges":[{"t":"±1 % (2 runs)","c":"soft"}]}},"cmp":{"text":"MongoDB 8.0 1.4× 더 높음","winner":"mongo","ratio":1.36}},{"title":"H6 insert 47 KB","metric":"peak throughput","cells":{"docdb":{"value":"1,804","unit":"ops/s","sub":"p99 37.8 ms · in-flight 2,048","badges":[{"t":"±0 % (2 runs)","c":"soft"}]},"mongo":{"value":"1,966","unit":"ops/s","sub":"p99 29.4 ms · in-flight 2,048","badges":[{"t":"±12 % (2 runs) · run 차이 26 % > 15 %","c":"flag"}]}},"cmp":{"text":"MongoDB 8.0 1.1× 더 높음","winner":"mongo","ratio":1.09}},{"title":"H7 customer task","metric":"peak throughput","cells":{"docdb":{"value":"891","unit":"ops/s","sub":"p99 166 ms · in-flight 176","badges":[{"t":"±1 % (2 runs)","c":"soft"}]},"mongo":{"value":"1,296","unit":"ops/s","sub":"p99 120 ms · in-flight 176","badges":[{"t":"±0 % (2 runs)","c":"soft"}]}},"cmp":{"text":"MongoDB 8.0 1.5× 더 높음","winner":"mongo","ratio":1.45}},{"title":"H1 new-connection handshake","metric":"handshake p99","cells":{"docdb":{"value":"32.6","unit":"ms","sub":"p50 9.30 ms · p99.9 55.8 ms","badges":[]},"mongo":{"value":"24.0","unit":"ms","sub":"p50 6.87 ms · p99.9 41.2 ms","badges":[]}},"cmp":{"text":"MongoDB 8.0 1.4× 더 낮음","winner":"mongo","ratio":1.35}},{"title":"H2 connection storm","metric":"max sustained new-conn/s","cells":{"docdb":{"value":"594","unit":"conn/s","sub":"target 600/s · handshake p99 176 ms","badges":[{"t":"±0 % (2 runs)","c":"soft"}]},"mongo":{"value":"1,188","unit":"conn/s","sub":"target 1,200/s · handshake p99 143 ms","badges":[{"t":"±0 % (2 runs)","c":"soft"}]}},"cmp":{"text":"MongoDB 8.0 2.0× 더 높음","winner":"mongo","ratio":2.0}}],"charts":{"H5-cold":{"labels":[64,128,256,512,1024,2048],"ops":[{"system":"docdb","data":[1747.75,3133.15,5197.8,7266.4,8632.55,8933.400000000001]},{"system":"mongo","data":[2127.75,3781.9,6291.25,9136.05,10682.45,11006.85]}],"p99":[{"system":"docdb","data":[3.45,3.74,4.33,5.51,7.88,12.6]},{"system":"mongo","data":[2.68,2.91,3.37,4.29,6.12,9.8]}]},"H5-hot":{"labels":[64,128,256,512,1024,2048],"ops":[{"system":"docdb","data":[5763.4,10419.6,17220.2,24555.9,29012.1,29967.5]},{"system":"mongo","data":[8068.8,14587.4,24108.3,34378.3,40616.9,41954.5]}],"p99":[{"system":"docdb","data":[1.91,2.08,2.41,3.06,4.38,7.0]},{"system":"mongo","data":[1.53,1.66,1.93,2.45,3.5,5.6]}]},"H6-update":{"labels":[64,128,256,512,1024,2048],"ops":[{"system":"docdb","data":[1327.85,2411.75,3970.0,5691.549999999999,6797.05,6964.049999999999]},{"system":"mongo","data":[1835.1999999999998,3333.45,5498.25,7712.8,9058.2,9437.150000000001]}],"p99":[{"system":"docdb","data":[4.82,5.24,6.06,7.72,11.03,17.64]},{"system":"mongo","data":[3.75,4.07,4.72,6.0,8.57,13.72]}]},"H6-insert":{"labels":[64,128,256,512,1024,2048],"ops":[{"system":"docdb","data":[344.45000000000005,619.75,1026.0,1492.7,1748.45,1803.9]},{"system":"mongo","data":[331.95000000000005,599.0999999999999,1012.05,1440.3000000000002,1673.35,1965.5]}],"p99":[{"system":"docdb","data":[10.34,11.22,12.99,16.54,23.62,37.8]},{"system":"mongo","data":[8.04,8.73,10.11,12.86,18.37,29.4]}]},"H1":{"labels":["DNS","TCP","TLS","hello","SASL","first query"],"series":{"docdb":{"p50":[0.4,1.1,4.8,1.3,9.5,1.6],"p99":[1.12,3.08,13.44,3.64,26.6,4.48]},"mongo":{"p50":[0.4,1.0,4.1,0.9,6.2,1.2],"p99":[1.12,2.8,11.48,2.52,17.36,3.36]}}},"H2":{"labels":[100,300,600,1200,2400],"target":[100.0,300.0,600.0,1200.0,2400.0],"achieved":{"docdb":[99.0,297.0,594.0,704.9000000000001,706.6500000000001],"mongo":[99.0,297.0,594.0,1188.0,1498.9]}}},"detail":[{"test":"H1","variant":"newconn","cells":{"docdb":{"ops":320.9,"avg":10.7,"p99":32.56,"p999":55.82,"inflight":1.0,"target":null,"srvCpu":20.0,"srvMem":55.0,"srvIops":300.0,"badges":[]},"mongo":{"ops":434.8,"avg":7.9,"p99":24.03,"p999":41.19,"inflight":1.0,"target":null,"srvCpu":20.0,"srvMem":55.0,"srvIops":300.0,"badges":[]}}},{"test":"H2","variant":"newconn","cells":{"docdb":{"ops":706.6500000000001,"avg":82.8,"p99":252.0,"p999":432.0,"inflight":2400.0,"target":2400.0,"srvCpu":90.0,"srvMem":58.0,"srvIops":800.0,"badges":[{"t":"±0 % (2 runs)","c":"soft"},{"t":"errors 10,159","c":"warn"}]},"mongo":{"ops":1498.9,"avg":55.2,"p99":168.0,"p999":288.0,"inflight":2400.0,"target":2400.0,"srvCpu":90.0,"srvMem":58.0,"srvIops":800.0,"badges":[{"t":"±0 % (2 runs)","c":"soft"},{"t":"errors 5,405","c":"warn"}]}}},{"test":"H4","variant":"burst","cells":{"docdb":{"ops":850.0,"avg":55.2,"p99":168.0,"p999":288.0,"inflight":176.0,"target":null,"srvCpu":40.0,"srvMem":60.0,"srvIops":2000.0,"badges":[]},"mongo":{"ops":850.0,"avg":40.48,"p99":123.2,"p999":211.2,"inflight":176.0,"target":null,"srvCpu":40.0,"srvMem":60.0,"srvIops":2000.0,"badges":[]}}},{"test":"H5","variant":"cold","cells":{"docdb":{"ops":8933.400000000001,"avg":4.14,"p99":12.6,"p999":21.6,"inflight":2048.0,"target":null,"srvCpu":89.9,"srvMem":70.0,"srvIops":11613.0,"badges":[{"t":"±1 % (2 runs)","c":"soft"}]},"mongo":{"ops":11006.85,"avg":3.22,"p99":9.8,"p999":16.8,"inflight":2048.0,"target":null,"srvCpu":89.9,"srvMem":70.0,"srvIops":14308.5,"badges":[{"t":"±0 % (2 runs)","c":"soft"}]}}},{"test":"H5","variant":"hot","cells":{"docdb":{"ops":29967.5,"avg":2.3,"p99":7.0,"p999":12.0,"inflight":2048.0,"target":null,"srvCpu":89.9,"srvMem":70.0,"srvIops":38957.0,"badges":[]},"mongo":{"ops":41954.5,"avg":1.84,"p99":5.6,"p999":9.6,"inflight":2048.0,"target":null,"srvCpu":89.9,"srvMem":70.0,"srvIops":54540.0,"badges":[]}}},{"test":"H6","variant":"insert","cells":{"docdb":{"ops":1803.9,"avg":12.42,"p99":37.8,"p999":64.8,"inflight":2048.0,"target":null,"srvCpu":89.9,"srvMem":70.0,"srvIops":2344.5,"badges":[{"t":"±0 % (2 runs)","c":"soft"}]},"mongo":{"ops":1965.5,"avg":9.66,"p99":29.4,"p999":50.4,"inflight":2048.0,"target":null,"srvCpu":89.9,"srvMem":70.0,"srvIops":2554.5,"badges":[{"t":"±12 % (2 runs) · run 차이 26 % > 15 %","c":"flag"}]}}},{"test":"H6","variant":"update","cells":{"docdb":{"ops":6964.049999999999,"avg":5.8,"p99":17.64,"p999":30.24,"inflight":2048.0,"target":null,"srvCpu":89.9,"srvMem":70.0,"srvIops":9053.0,"badges":[{"t":"±0 % (2 runs)","c":"soft"}]},"mongo":{"ops":9437.150000000001,"avg":4.51,"p99":13.72,"p999":23.52,"inflight":2048.0,"target":null,"srvCpu":89.9,"srvMem":70.0,"srvIops":12268.0,"badges":[{"t":"±1 % (2 runs)","c":"soft"}]}}},{"test":"H7","variant":"task","cells":{"docdb":{"ops":891.1,"avg":54.62,"p99":166.25,"p999":285.0,"inflight":176.0,"target":null,"srvCpu":70.0,"srvMem":65.0,"srvIops":4000.0,"badges":[{"t":"±1 % (2 runs)","c":"soft"}]},"mongo":{"ops":1295.95,"avg":39.33,"p99":119.7,"p999":205.2,"inflight":176.0,"target":null,"srvCpu":70.0,"srvMem":65.0,"srvIops":4000.0,"badges":[{"t":"±0 % (2 runs)","c":"soft"}]}}},{"test":"H8","variant":"neighbour","cells":{"docdb":{"ops":5200.0,"avg":5.75,"p99":17.5,"p999":30.0,"inflight":512.0,"target":null,"srvCpu":85.0,"srvMem":62.0,"srvIops":9000.0,"badges":[]},"mongo":{"ops":6800.0,"avg":5.75,"p99":17.5,"p999":30.0,"inflight":512.0,"target":null,"srvCpu":85.0,"srvMem":62.0,"srvIops":9000.0,"badges":[]}}},{"test":"H9","variant":"hot-doc","cells":{"docdb":{"ops":1200.0,"avg":3.02,"p99":9.19,"p999":15.75,"inflight":16.0,"target":null,"srvCpu":50.0,"srvMem":60.0,"srvIops":1500.0,"badges":[]},"mongo":{"ops":4200.0,"avg":1.61,"p99":4.9,"p999":8.4,"inflight":16.0,"target":null,"srvCpu":50.0,"srvMem":60.0,"srvIops":1500.0,"badges":[]}}}]},"M60":{"ha":"off","runs":1,"cards":[{"title":"H5 FindOne · cold keys","metric":"peak throughput","cells":{"docdb":{"value":"17,980","unit":"ops/s","sub":"p99 12.6 ms · in-flight 2,048","badges":[]},"mongo":{"value":"21,976","unit":"ops/s","sub":"p99 9.80 ms · in-flight 2,048","badges":[]}},"cmp":{"text":"MongoDB 8.0 1.2× 더 높음","winner":"mongo","ratio":1.22}},{"title":"H6 update ~300 B","metric":"peak throughput","cells":{"docdb":{"value":"13,985","unit":"ops/s","sub":"p99 17.6 ms · in-flight 2,048","badges":[]},"mongo":{"value":"18,979","unit":"ops/s","sub":"p99 13.7 ms · in-flight 2,048","badges":[]}},"cmp":{"text":"MongoDB 8.0 1.4× 더 높음","winner":"mongo","ratio":1.36}},{"title":"H6 insert 47 KB","metric":"peak throughput","cells":{"docdb":{"value":"3,596","unit":"ops/s","sub":"p99 37.8 ms · in-flight 2,048","badges":[]},"mongo":{"value":"3,476","unit":"ops/s","sub":"p99 29.4 ms · in-flight 2,048","badges":[]}},"cmp":{"text":"차이 없음 (< 5 %)","winner":null,"ratio":1.03}},{"title":"H7 customer task","metric":"peak throughput","cells":{"docdb":{"value":"1,800","unit":"ops/s","sub":"p99 166 ms · in-flight 176","badges":[]},"mongo":{"value":"—","unit":"","sub":"데이터 없음","badges":[]}},"cmp":{"text":"비교 불가 (한쪽 값 없음)","winner":null,"ratio":null}},{"title":"H2 connection storm","metric":"max sustained new-conn/s","cells":{"docdb":{"value":"1,188","unit":"conn/s","sub":"target 1,200/s · handshake p99 214 ms","badges":[]},"mongo":{"value":"2,376","unit":"conn/s","sub":"target 2,400/s · handshake p99 168 ms","badges":[]}},"cmp":{"text":"MongoDB 8.0 2.0× 더 높음","winner":"mongo","ratio":2.0}}],"charts":{"H5-cold":{"labels":[64,128,256,512,1024,2048],"ops":[{"system":"docdb","data":[3458.0,6251.7,10332.1,14733.5,17407.2,17980.5]},{"system":"mongo","data":[4226.5,7641.0,12628.2,18007.7,21275.5,21976.1]}],"p99":[{"system":"docdb","data":[3.45,3.74,4.33,5.51,7.88,12.6]},{"system":"mongo","data":[2.68,2.91,3.37,4.29,6.12,9.8]}]},"H6-update":{"labels":[64,128,256,512,1024,2048],"ops":[{"system":"docdb","data":[2689.6,4862.5,8036.1,11459.4,13539.0,13984.8]},{"system":"mongo","data":[3650.2,6599.1,10906.1,15552.1,18374.3,18979.4]}],"p99":[{"system":"docdb","data":[4.82,5.24,6.06,7.72,11.03,17.64]},{"system":"mongo","data":[3.75,4.07,4.72,6.0,8.57,13.72]}]},"H6-insert":{"labels":[64,128,256,512,1024,2048],"ops":[{"system":"docdb","data":[691.6,1250.3,2066.4,2946.7,3481.4,3596.1]},{"system":"mongo","data":[668.6,1208.7,1997.5,2848.5,3365.4,3476.2]}],"p99":[{"system":"docdb","data":[10.34,11.22,12.99,16.54,23.62,37.8]},{"system":"mongo","data":[8.04,8.73,10.11,12.86,18.37,29.4]}]},"H2":{"labels":[100,300,600,1200,2400],"target":[100.0,300.0,600.0,1200.0,2400.0],"achieved":{"docdb":[99.0,297.0,594.0,1188.0,1389.5],"mongo":[99.0,297.0,594.0,1188.0,2376.0]}}},"detail":[{"test":"H2","variant":"newconn","cells":{"docdb":{"ops":1389.5,"avg":82.8,"p99":252.0,"p999":432.0,"inflight":2400.0,"target":2400.0,"srvCpu":90.0,"srvMem":58.0,"srvIops":800.0,"badges":[{"t":"errors 3,031","c":"warn"}]},"mongo":{"ops":2376.0,"avg":55.2,"p99":168.0,"p999":288.0,"inflight":2400.0,"target":2400.0,"srvCpu":90.0,"srvMem":58.0,"srvIops":800.0,"badges":[]}}},{"test":"H5","variant":"cold","cells":{"docdb":{"ops":17980.5,"avg":4.14,"p99":12.6,"p999":21.6,"inflight":2048.0,"target":null,"srvCpu":89.9,"srvMem":70.0,"srvIops":23374.0,"badges":[]},"mongo":{"ops":21976.1,"avg":3.22,"p99":9.8,"p999":16.8,"inflight":2048.0,"target":null,"srvCpu":89.9,"srvMem":70.0,"srvIops":28568.0,"badges":[]}}},{"test":"H6","variant":"insert","cells":{"docdb":{"ops":3596.1,"avg":12.42,"p99":37.8,"p999":64.8,"inflight":2048.0,"target":null,"srvCpu":89.9,"srvMem":70.0,"srvIops":4674.0,"badges":[]},"mongo":{"ops":3476.2,"avg":9.66,"p99":29.4,"p999":50.4,"inflight":2048.0,"target":null,"srvCpu":89.9,"srvMem":70.0,"srvIops":4519.0,"badges":[]}}},{"test":"H6","variant":"update","cells":{"docdb":{"ops":13984.8,"avg":5.8,"p99":17.64,"p999":30.24,"inflight":2048.0,"target":null,"srvCpu":89.9,"srvMem":70.0,"srvIops":18180.0,"badges":[]},"mongo":{"ops":18979.4,"avg":4.51,"p99":13.72,"p999":23.52,"inflight":2048.0,"target":null,"srvCpu":89.9,"srvMem":70.0,"srvIops":24673.0,"badges":[]}}},{"test":"H7","variant":"task","cells":{"docdb":{"ops":1800.0,"avg":54.62,"p99":166.25,"p999":285.0,"inflight":176.0,"target":null,"srvCpu":70.0,"srvMem":65.0,"srvIops":4000.0,"badges":[]},"mongo":null}}]},"M80":{"ha":"off","runs":1,"cards":[{"title":"H5 FindOne · cold keys","metric":"peak throughput","cells":{"docdb":{"value":"35,961","unit":"ops/s","sub":"p99 12.6 ms · in-flight 2,048","badges":[{"t":"client-bound","c":"warn"}]},"mongo":{"value":"43,952","unit":"ops/s","sub":"p99 9.80 ms · in-flight 2,048","badges":[]}},"cmp":{"text":"MongoDB 8.0 1.2× 더 높음","winner":"mongo","ratio":1.22}},{"title":"H6 update ~300 B","metric":"peak throughput","cells":{"docdb":{"value":"27,970","unit":"ops/s","sub":"p99 18.5 ms · in-flight 2,048","badges":[]},"mongo":{"value":"37,959","unit":"ops/s","sub":"p99 14.4 ms · in-flight 2,048","badges":[]}},"cmp":{"text":"MongoDB 8.0 1.4× 더 높음","winner":"mongo","ratio":1.36}},{"title":"H6 insert 47 KB","metric":"peak throughput","cells":{"docdb":{"value":"7,192","unit":"ops/s","sub":"p99 37.8 ms · in-flight 2,048","badges":[]},"mongo":{"value":"6,952","unit":"ops/s","sub":"p99 29.4 ms · in-flight 2,048","badges":[]}},"cmp":{"text":"차이 없음 (< 5 %)","winner":null,"ratio":1.03}},{"title":"H7 customer task","metric":"peak throughput","cells":{"docdb":{"value":"3,600","unit":"ops/s","sub":"p99 166 ms · in-flight 176","badges":[]},"mongo":{"value":"5,200","unit":"ops/s","sub":"p99 120 ms · in-flight 176","badges":[]}},"cmp":{"text":"MongoDB 8.0 1.4× 더 높음","winner":"mongo","ratio":1.44}},{"title":"H2 connection storm","metric":"max sustained new-conn/s","cells":{"docdb":{"value":"2,376","unit":"conn/s","sub":"target 2,400/s · handshake p99 252 ms","badges":[]},"mongo":{"value":"2,376","unit":"conn/s","sub":"target 2,400/s · handshake p99 168 ms","badges":[]}},"cmp":{"text":"차이 없음 (< 5 %)","winner":null,"ratio":1.0}}],"charts":{"H5-cold":{"labels":[64,128,256,512,1024,2048],"ops":[{"system":"docdb","data":[6916.1,12503.5,20664.3,29467.1,34814.5,35961.0]},{"system":"mongo","data":[8453.0,15282.0,25256.3,36015.3,42551.0,43952.3]}],"p99":[{"system":"docdb","data":[3.45,3.74,4.33,5.51,7.88,12.6]},{"system":"mongo","data":[2.68,2.91,3.37,4.29,6.12,9.8]}]},"H6-update":{"labels":[64,128,256,512,1024,2048],"ops":[{"system":"docdb","data":[5379.2,9725.0,16072.2,22918.8,27078.0,27969.6]},{"system":"mongo","data":[7300.4,13198.2,21812.2,31104.2,36748.6,37958.8]}],"p99":[{"system":"docdb","data":[5.06,5.5,6.37,8.1,11.58,18.52]},{"system":"mongo","data":[3.94,4.28,4.95,6.3,9.0,14.41]}]},"H6-insert":{"labels":[64,128,256,512,1024,2048],"ops":[{"system":"docdb","data":[1383.2,2500.7,4132.9,5893.4,6962.9,7192.2]},{"system":"mongo","data":[1337.1,2417.3,3995.1,5697.0,6730.8,6952.5]}],"p99":[{"system":"docdb","data":[10.34,11.22,12.99,16.54,23.62,37.8]},{"system":"mongo","data":[8.04,8.73,10.11,12.86,18.37,29.4]}]},"H2":{"labels":[100,300,600,1200,2400],"target":[100.0,300.0,600.0,1200.0,2400.0],"achieved":{"docdb":[99.0,297.0,594.0,1188.0,2376.0],"mongo":[99.0,297.0,594.0,1188.0,2376.0]}}},"detail":[{"test":"H2","variant":"newconn","cells":{"docdb":{"ops":2376.0,"avg":82.8,"p99":252.0,"p999":432.0,"inflight":2400.0,"target":2400.0,"srvCpu":90.0,"srvMem":58.0,"srvIops":800.0,"badges":[]},"mongo":{"ops":2376.0,"avg":55.2,"p99":168.0,"p999":288.0,"inflight":2400.0,"target":2400.0,"srvCpu":90.0,"srvMem":58.0,"srvIops":800.0,"badges":[]}}},{"test":"H5","variant":"cold","cells":{"docdb":{"ops":35961.0,"avg":4.14,"p99":12.6,"p999":21.6,"inflight":2048.0,"target":null,"srvCpu":89.9,"srvMem":70.0,"srvIops":46749.0,"badges":[{"t":"client-bound","c":"warn"}]},"mongo":{"ops":43952.3,"avg":3.22,"p99":9.8,"p999":16.8,"inflight":2048.0,"target":null,"srvCpu":89.9,"srvMem":70.0,"srvIops":57137.0,"badges":[]}}},{"test":"H6","variant":"insert","cells":{"docdb":{"ops":7192.2,"avg":12.42,"p99":37.8,"p999":64.8,"inflight":2048.0,"target":null,"srvCpu":89.9,"srvMem":70.0,"srvIops":9349.0,"badges":[]},"mongo":{"ops":6952.5,"avg":9.66,"p99":29.4,"p999":50.4,"inflight":2048.0,"target":null,"srvCpu":89.9,"srvMem":70.0,"srvIops":9038.0,"badges":[]}}},{"test":"H6","variant":"update","cells":{"docdb":{"ops":27969.6,"avg":5.945,"p99":18.52,"p999":31.75,"inflight":2048.0,"target":null,"srvCpu":89.9,"srvMem":70.0,"srvIops":36360.0,"badges":[]},"mongo":{"ops":37958.8,"avg":4.62,"p99":14.41,"p999":24.7,"inflight":2048.0,"target":null,"srvCpu":89.9,"srvMem":70.0,"srvIops":49346.0,"badges":[]}}},{"test":"H7","variant":"task","cells":{"docdb":{"ops":3600.0,"avg":54.62,"p99":166.25,"p999":285.0,"inflight":176.0,"target":null,"srvCpu":70.0,"srvMem":65.0,"srvIops":4000.0,"badges":[]},"mongo":{"ops":5200.0,"avg":39.33,"p99":119.7,"p999":205.2,"inflight":176.0,"target":null,"srvCpu":70.0,"srvMem":65.0,"srvIops":4000.0,"badges":[]}}}]}},"probeChart":{"labels":["S1 M50->M60 HA off","S1 M60->M80 HA off","S2 M80->M40 HA off","S3 enable HA at M40","S4 M40->M50 HA on","S5 M50->M40 HA on","S6 disable HA at M40"],"datasets":[{"system":"docdb","retryWrites":false,"data":[8.0,9.5,7.0,0.15,6.0,5.5,0.15]},{"system":"docdb","retryWrites":true,"data":[3.2,3.8,2.8,0.15,2.4,2.2,0.15]},{"system":"mongo","retryWrites":false,"data":[95.0,110.0,102.0,0.15,9.0,8.5,0.4]},{"system":"mongo","retryWrites":true,"data":[38.0,44.0,40.8,0.15,3.6,3.4,0.16]}]}}</script>
+<script>
+(function () {
+  var DATA = JSON.parse(document.getElementById('bench-data').textContent);
+  var NAMES = { docdb: 'Azure DocumentDB', mongo: 'MongoDB 8.0' };
+  var COLORS = { docdb: '#b11f4b', mongo: '#2f6f8f' };
+  var HAS_CHART = typeof window.Chart !== 'undefined';
+  var charts = [];
+
+  function esc(s) {
+    return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function fmt(v, kind) {
+    if (v === null || v === undefined) return '\u2014';
+    if (kind === 'ms') return v < 10 ? v.toFixed(2) : (v < 100 ? v.toFixed(1) : Math.round(v).toLocaleString('en-US'));
+    return Math.round(v).toLocaleString('en-US');
+  }
+  function badgeHtml(list) {
+    var h = '';
+    (list || []).forEach(function (b) { h += '<span class="badge ' + esc(b.c) + '">' + esc(b.t) + '</span>'; });
+    return h;
+  }
+
+  function renderCards(view) {
+    var box = document.getElementById('cards');
+    if (!view.cards.length) { box.innerHTML = '<p class="muted">\uB370\uC774\uD130 \uC5C6\uC74C</p>'; return; }
+    var h = '';
+    view.cards.forEach(function (c) {
+      h += '<div class="card"><h3>' + esc(c.title) + '</h3><div class="metric">' + esc(c.metric) + '</div><div class="pair">';
+      ['docdb', 'mongo'].forEach(function (s) {
+        var x = c.cells[s];
+        h += '<div class="side ' + s + (c.cmp.winner === s ? ' win' : '') + '"><div class="sys">' + esc(NAMES[s]) +
+          (c.cmp.winner === s ? ' \u2714' : '') + '</div><div class="val">' + esc(x.value) + ' <small>' + esc(x.unit) +
+          '</small></div><div class="sub">' + esc(x.sub) + '</div>' + badgeHtml(x.badges) + '</div>';
+      });
+      h += '</div><div class="verdict' + (c.cmp.winner ? '' : ' none') + '">' + esc(c.cmp.text) + '</div></div>';
+    });
+    box.innerHTML = h;
+  }
+
+  function slot(id, title) {
+    return '<div class="chartbox"><h3>' + esc(title) + '</h3><div class="canvaswrap"><canvas id="' + id + '"></canvas></div></div>';
+  }
+  function emptyBox(title, why) {
+    return '<div class="chartbox"><h3>' + esc(title) + '</h3><div class="empty">' + esc(why) + '</div></div>';
+  }
+  function axes(xTitle, yTitle) {
+    return { x: { title: { display: true, text: xTitle } }, y: { beginAtZero: true, title: { display: true, text: yTitle } } };
+  }
+  function draw(id, cfg) {
+    var el = document.getElementById(id);
+    if (!el || !HAS_CHART) return;
+    cfg.options = cfg.options || {};
+    cfg.options.responsive = true;
+    cfg.options.maintainAspectRatio = false;
+    charts.push(new window.Chart(el.getContext('2d'), cfg));
+  }
+  function lineSet(label, data, color, dashed) {
+    return { label: label, data: data, borderColor: color, backgroundColor: color, spanGaps: true, tension: 0.2,
+      borderDash: dashed ? [6, 4] : [], pointRadius: 3 };
+  }
+
+  function renderCharts(view) {
+    charts.forEach(function (c) { c.destroy(); });
+    charts = [];
+    var box = document.getElementById('charts');
+    var noChart = 'Chart.js\uB97C \uBD88\uB7EC\uC624\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4 (\uC624\uD504\uB77C\uC778?)';
+    var none = '\uB370\uC774\uD130 \uC5C6\uC74C';
+    var h = '', todo = [];
+    DATA.rampCharts.forEach(function (rc) {
+      var d = view.charts[rc.key];
+      ['ops', 'p99'].forEach(function (m) {
+        var title = rc.title + (m === 'ops' ? ' \u2013 throughput (ops/s) vs in-flight' : ' \u2013 p99 (ms) vs in-flight');
+        if (!d) { h += emptyBox(title, none); return; }
+        if (!HAS_CHART) { h += emptyBox(title, noChart); return; }
+        var id = 'ch-' + rc.key + '-' + m;
+        h += slot(id, title);
+        todo.push(function () {
+          draw(id, { type: 'line', data: { labels: d.labels, datasets: d[m].map(function (s) {
+            return lineSet(NAMES[s.system], s.data, COLORS[s.system], false); }) },
+            options: { scales: axes('in-flight', m === 'ops' ? 'ops/s' : 'p99 ms') } });
+        });
+      });
+    });
+    var h1 = view.charts.H1, t1 = 'H1 new-connection phases \u2013 p50 / p99 (ms)';
+    if (!h1) h += emptyBox(t1, none); else if (!HAS_CHART) h += emptyBox(t1, noChart); else {
+      h += slot('ch-h1', t1);
+      todo.push(function () {
+        var sets = [];
+        ['docdb', 'mongo'].forEach(function (s) {
+          sets.push({ label: NAMES[s] + ' p50', data: h1.series[s].p50, backgroundColor: COLORS[s] + '99' });
+          sets.push({ label: NAMES[s] + ' p99', data: h1.series[s].p99, backgroundColor: COLORS[s] });
+        });
+        draw('ch-h1', { type: 'bar', data: { labels: h1.labels, datasets: sets }, options: { scales: axes('phase', 'ms') } });
+      });
+    }
+    var h2 = view.charts.H2, t2 = 'H2 new connections/s \u2013 achieved vs target';
+    if (!h2) h += emptyBox(t2, none); else if (!HAS_CHART) h += emptyBox(t2, noChart); else {
+      h += slot('ch-h2', t2);
+      todo.push(function () {
+        var sets = [lineSet('target', h2.target, '#919191', true)];
+        ['docdb', 'mongo'].forEach(function (s) { sets.push(lineSet(NAMES[s], h2.achieved[s], COLORS[s], false)); });
+        draw('ch-h2', { type: 'line', data: { labels: h2.labels, datasets: sets }, options: { scales: axes('target conn/s', 'achieved conn/s') } });
+      });
+    }
+    box.innerHTML = h;
+    todo.forEach(function (f) { f(); });
+  }
+
+  function renderDetail(view) {
+    var box = document.getElementById('detail');
+    if (!view.detail.length) { box.innerHTML = '<p class="muted">\uB370\uC774\uD130 \uC5C6\uC74C</p>'; return; }
+    var cols = [['ops', 'ops/s', 'int', 'higher'], ['avg', 'Avg ms', 'ms', 'lower'], ['p99', 'P99 ms', 'ms', 'lower'], ['p999', 'P99.9 ms', 'ms', 'lower']];
+    var h = '<table><thead><tr><th rowspan="2">Test</th>';
+    ['docdb', 'mongo'].forEach(function (s) { h += '<th colspan="' + (cols.length + 2) + '">' + esc(NAMES[s]) + '</th>'; });
+    h += '</tr><tr>';
+    ['docdb', 'mongo'].forEach(function () {
+      cols.forEach(function (c) { h += '<th>' + c[1] + '</th>'; });
+      h += '<th>server CPU / mem / IOPS</th><th>step</th>';
+    });
+    h += '</tr></thead><tbody>';
+    view.detail.forEach(function (r) {
+      var d = r.cells.docdb, m = r.cells.mongo;
+      h += '<tr><td class="mono">' + esc(r.test + ' ' + r.variant) + '</td>';
+      ['docdb', 'mongo'].forEach(function (s) {
+        var x = r.cells[s], o = s === 'docdb' ? m : d;
+        cols.forEach(function (c) {
+          var v = x ? x[c[0]] : null, ov = o ? o[c[0]] : null, win = false;
+          if (v !== null && v !== undefined && ov !== null && ov !== undefined && v !== ov) {
+            var hi = Math.max(v, ov), lo = Math.min(v, ov);
+            if (lo > 0 && (hi - lo) / lo * 100 >= DATA.noDiffPct) win = c[3] === 'higher' ? v > ov : v < ov;
+          }
+          h += '<td class="num' + (win ? ' win' : '') + '">' + fmt(v, c[2]) + '</td>';
+        });
+        if (!x) { h += '<td class="num muted">\u2014</td><td class="muted">\u2014</td>'; return; }
+        var srv = (x.srvCpu === null || x.srvCpu === undefined ? '\u2014' : Math.round(x.srvCpu) + ' %') + ' / ' +
+          (x.srvMem === null || x.srvMem === undefined ? '\u2014' : Math.round(x.srvMem) + ' %') + ' / ' + fmt(x.srvIops, 'int');
+        var step = x.target !== null && x.target !== undefined ? 'target ' + fmt(x.target, 'int') + '/s' : 'in-flight ' + fmt(x.inflight, 'int');
+        h += '<td class="num">' + esc(srv) + '</td><td class="small">' + esc(step) + badgeHtml(x.badges) + '</td>';
+      });
+      h += '</tr>';
+    });
+    box.innerHTML = h + '</tbody></table>';
+  }
+
+  function renderTier(tier) {
+    var view = DATA.tiers[tier];
+    if (!view) return;
+    var btns = document.querySelectorAll('.tierbar button');
+    for (var i = 0; i < btns.length; i++) btns[i].className = btns[i].getAttribute('data-tier') === tier ? 'active' : '';
+    var lbl = tier + ' \u00B7 HA ' + view.ha + ' \u00B7 ' + (view.runs >= 2 ? '\uBC18\uBCF5 ' + view.runs + '\uD68C \uD3C9\uADE0' : 'single run');
+    var tl = document.querySelectorAll('.tierlabel');
+    for (var j = 0; j < tl.length; j++) tl[j].textContent = lbl;
+    renderCards(view);
+    renderCharts(view);
+    renderDetail(view);
+  }
+
+  function renderProbeChart() {
+    var p = DATA.probeChart, box = document.getElementById('probe-chart');
+    if (!p) { box.innerHTML = '<div class="empty">\uB370\uC774\uD130 \uC5C6\uC74C</div>'; return; }
+    if (!HAS_CHART) { box.innerHTML = '<div class="empty">Chart.js unavailable</div>'; return; }
+    box.innerHTML = '<div class="canvaswrap" style="height:320px"><canvas id="ch-probe"></canvas></div>';
+    var sets = p.datasets.map(function (d) {
+      return { label: NAMES[d.system] + ' retryWrites=' + d.retryWrites, data: d.data,
+        backgroundColor: COLORS[d.system] + (d.retryWrites ? '' : '77'), borderColor: COLORS[d.system], borderWidth: 1 };
+    });
+    new window.Chart(document.getElementById('ch-probe').getContext('2d'), { type: 'bar',
+      data: { labels: p.labels, datasets: sets },
+      options: { responsive: true, maintainAspectRatio: false, scales: axes('transition', 'worst gap (s)') } });
+  }
+
+  var bar = document.getElementById('tierbar');
+  DATA.tierOrder.forEach(function (t) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = t;
+    b.setAttribute('data-tier', t);
+    if (!DATA.tiers[t]) b.disabled = true;
+    b.addEventListener('click', function () { renderTier(t); });
+    bar.appendChild(b);
+  });
+  renderProbeChart();
+  renderTier(DATA.tiers[DATA.defaultTier] ? DATA.defaultTier : DATA.tierList[0]);
+})();
+</script>
+</body>
+</html>
