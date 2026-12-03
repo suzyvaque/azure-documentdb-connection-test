@@ -72,6 +72,7 @@ public static class Program
                 "q16" => await Queries.Q16Async(a),
                 "m2" => await Queries.M2Async(a),
                 "probe" => await Continuity.ProbeAsync(a),
+                "drop" => await DropAsync(a),
                 _ => Help(),
             };
         }
@@ -79,4 +80,16 @@ public static class Program
     }
 
     private static int Help() { Console.WriteLine(Usage); return 2; }
+
+    /// <summary>drop --colls a,b [--target ...]: drops bench scratch collections (only bench_* names).</summary>
+    private static async Task<int> DropAsync(Args a)
+    {
+        var colls = a.List("colls", "");
+        if (colls.Length == 0 || colls.Any(c => !c.StartsWith("bench_", StringComparison.Ordinal))) throw new ArgumentException("--colls must list bench_* collections.");
+        await using var b = await Bench.StartAsync("DROP", a, [new("colls", string.Join(",", colls))]);
+        using var c = b.Client(2);
+        foreach (var n in colls) { await c.GetDatabase(Repro.Common.Data.Names.Database).DropCollectionAsync(n, b.Ct); b.Log.Info($"Dropped {n}."); }
+        b.Run.Footer(Repro.Common.Logging.Verdict.NotReproduced, "dropped " + string.Join(",", colls));
+        return 0;
+    }
 }
