@@ -2,6 +2,10 @@
 .SYNOPSIS
     Resume the lab: restore the cluster tier and HA mode saved by pause.ps1 (default M80 + HA on),
     start ALL tagged VMs, run one T0 probe from vm-probe as a health check. Idempotent.
+    Capability benchmark (branch capabilities): the MongoDB nodes (mongo-0N, Linux, tag reproRole=mongo) carry the
+    same purpose tag, so they are started too. Their Premium SSD v2 (PremiumV2_LRS) data disks are never converted.
+    The ops-log copy runs on the Windows VMs only. The benchmark DocumentDB cluster (benchPart=true) is NOT touched:
+    use scripts/bench-ops.ps1 -Action StartOfDay for it.
 
 .EXAMPLE
     ./scripts/resume.ps1 -WhatIf
@@ -59,8 +63,9 @@ if ($cluster.HaMode -ne $targetHa) {
 else { Write-OpsLog -Message "HA already $targetHa." }
 
 # 2. Start all VMs in parallel (restore disk SKUs first: nightly governance may have converted Premium SSD to Standard HDD)
+#    Premium SSD v2 (benchmark MongoDB data disks) is left alone: it cannot be converted to Premium_LRS.
 $vms = @(Get-ReproVms -Cfg $cfg)
-$wrongDisks = @(Invoke-Az @('disk', 'list', '-g', $cfg.REPRO_RESOURCE_GROUP, '--query', "[?sku.name!='Premium_LRS'].{name:name, sku:sku.name, state:diskState}"))
+$wrongDisks = @(Invoke-Az @('disk', 'list', '-g', $cfg.REPRO_RESOURCE_GROUP, '--query', "[?sku.name!='Premium_LRS' && sku.name!='PremiumV2_LRS'].{name:name, sku:sku.name, state:diskState}") | Where-Object { $_ })
 if ($wrongDisks.Count -gt 0) {
     if ($PSCmdlet.ShouldProcess(($wrongDisks.name -join ', '), 'Restore disk SKU to Premium_LRS')) {
         $running = @($vms | Where-Object { $_.powerState -ne 'VM deallocated' })
@@ -110,5 +115,5 @@ Write-OpsLog -Level RESULT -Message ("Resumed: VMs running ({0}), tier {1}, HA {
 Write-OpsLog -Level WARN -Message 'Cluster was rescaled/restarted - do not compare T1/T2/T4 results across a pause.'
 
 if (-not $WhatIfPreference) {
-    Send-OpsLogToVms -Cfg $cfg -VmNames @(Get-ReproVms -Cfg $cfg | Where-Object { $_.powerState -eq 'VM running' }).name -ScriptName 'resume'
+    Send-OpsLogToVms -Cfg $cfg -VmNames @(Get-ReproWindowsVms -Cfg $cfg | Where-Object { $_.powerState -eq 'VM running' }).name -ScriptName 'resume'
 }

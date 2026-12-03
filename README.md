@@ -190,6 +190,31 @@ The lab subscription deallocates VMs at night (see [Governance](#governance-nigh
 | Afternoon | vm-load-01 / vm-load-02 | T2 dispose=false (≤ 3 h) then dispose=true (≤ 2 h), while T3 churn runs on vm-load-02 | ≤ 5 h |
 | Evening | vm-load-01 + 02 (+ T0 on vm-probe) | T4 30 min + 2 h idles with bursts | ≤ 3 h |
 
+## Capability benchmark (branch capabilities)
+
+Head-to-head of a new 1-shard DocumentDB cluster vs self-managed MongoDB Community 8.0 on the same hardware, deployed **into the existing lab RG** ([plan](docs/capability-bench-plan.md)). Every benchmark resource is tagged `benchPart=true`; the lab cluster and VMs are not changed (`Get-ReproCluster`, `pause.ps1`, `resume.ps1` keep targeting the lab cluster). Run with `$env:REPRO_CONFIG='wus2'`.
+
+```powershell
+./scripts/deploy-bench.ps1 -WhatIfOnly                 # quota / SKU / zone checks + what-if
+./scripts/deploy-bench.ps1                             # M50 HA off + mongo-01 (D8as_v6, zone 2, Premium SSD v2 15200 IOPS / 360 MB/s)
+./scripts/bench-ops.ps1 -Action Status
+./scripts/bench-ops.ps1 -Action DocdbTier -Tier M60    # also DocdbHa -Mode ZoneRedundantPreferred|Disabled
+./scripts/bench-ops.ps1 -Action MongoDiskPerf -Iops 30400 -MBps 720   # max 4 changes / 24 h per disk (creation counts)
+./scripts/bench-ops.ps1 -Action MongoResize -Tier M60       # D16as_v6; 1 node: stop/resize/start; 3 nodes: rolling
+./scripts/bench-ops.ps1 -Action MongoAddMembers        # mongo-02/03 + initial sync (time-to-HA); MongoRemoveMembers undoes it
+./scripts/bench-ops.ps1 -Action MongoStepDown          # also MongoRestartPrimary
+./scripts/bench-ops.ps1 -Action EndOfDay               # cluster M40 HA off, MongoDB VMs deallocated (disks kept)
+./scripts/bench-ops.ps1 -Action StartOfDay -Tier M50       # + MongoDB D8as_v6
+./scripts/destroy-bench.ps1                            # deletes only benchPart=true resources, verifies none remain
+```
+
+- Secrets: the MongoDB admin password, replica-set keyfile and a lab CA + server certificate are generated on the first `deploy-bench.ps1` run and stored DPAPI-encrypted in `%LOCALAPPDATA%\docdb-repro\bench-secrets.clixml`. They reach Key Vault only through ARM (`bench-mongo-*`, `bench-docdb-conn`); VMs read them with their managed identity. `deploy-bench.ps1` installs the lab CA into `LocalMachine\Root` on the running Windows VMs (rerun it after `resume.ps1` if a VM was stopped).
+- Clients pick the target with `REPRO_TARGET=docdb|mongo` (Key Vault secrets `bench-docdb-conn` / `bench-mongo-conn`).
+- `bench-ops.ps1` writes a timestamped ops log for every step (the timings are results) to the console, `results/raw/bench-ops/` and the running Windows VMs. mongosh runs on the MongoDB nodes via `az vm run-command`.
+- `pause.ps1` / `resume.ps1` also deallocate / start the MongoDB VMs (same `purpose` tag) but never touch the benchmark cluster or the Premium SSD v2 disks. Use `EndOfDay` / `StartOfDay` for the benchmark.
+- `snet-client` gets the NSG rule `AllowBenchMongoInVnet` (TCP 27017 within the VNet). Re-applying `main.bicep` removes it; rerun `deploy-bench.ps1`.
+- MongoDB nodes run on AMD Das_v6 in zone 2 (this subscription blocks zonal Intel Dsv5/v6 in West US 2; Premium SSD v2 needs a zonal VM): M40 `D4as_v6`, M50 `D8as_v6`, M60 `D16as_v6`, M80 `D32as_v6`. The 3-node replica set is same-zone; DocumentDB HA is ZoneRedundantPreferred. The pre-check verifies the size is offered in the node zones (`-MongoZones`, default 2/2/2) and the Dav6 + regional vCPU quota.
+
 ## Governance (nightly VM deallocation)
 
 The lab subscription runs an external cost-governance job that deallocates VMs at night (seen at about 00:45 KST). All lab resources carry the tag `CostControl=Ignore` (Bicep `tags`, applied to the RG and every resource). An Automation runbook (`Set-ReproTags`, `infra/modules/tagguard.bicep`, `scripts/runbooks/Set-ReproTags.ps1`) re-applies the tags every 5 minutes. Automation schedules are at most hourly, so `scripts/setup-tag-guard.ps1` (called by `deploy.ps1`) links 12 hourly schedules offset by 5 minutes. All runs still default to `--deadline-kst 23:30`, in case the exemption is not honored.

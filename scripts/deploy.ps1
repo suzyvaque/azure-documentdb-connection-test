@@ -13,6 +13,8 @@
     ($env:REPRO_CONFIG, e.g. 'wus2' -> repro.wus2.env + infra/parameters.wus2.local.json).
     Refuses to run while the cluster is paused (.state/pause-state.local.json exists): re-applying
     main.bicep would scale the cluster back up. Use scripts/add-load-vm.ps1 to add VMs.
+    The capability benchmark (benchPart=true resources) is deployed separately by scripts/deploy-bench.ps1;
+    re-applying main.bicep removes its NSG rule AllowBenchMongoInVnet (rerun deploy-bench.ps1 afterwards).
 #>
 [CmdletBinding()]
 param(
@@ -37,7 +39,7 @@ function Import-GrafanaDashboards {
 
     $grafana = @(Invoke-Az @('resource', 'list', '-g', $rg, '--resource-type', 'Microsoft.Dashboard/grafana', '--query', '[].name'))[0]
     $lawId = @(Invoke-Az @('resource', 'list', '-g', $rg, '--resource-type', 'Microsoft.OperationalInsights/workspaces', '--query', '[].id'))[0]
-    $clusterId = @(Invoke-Az @('resource', 'list', '-g', $rg, '--resource-type', 'Microsoft.DocumentDB/mongoClusters', '--query', '[].id'))[0]
+    $clusterId = @(Invoke-Az @('resource', 'list', '-g', $rg, '--resource-type', 'Microsoft.DocumentDB/mongoClusters', '--query', "[?tags.benchPart!='true'].id"))[0]
     $clusterName = ($clusterId -split '/')[-1]
     $files = @(Get-ChildItem (Join-Path $script:RepoRoot 'monitoring\grafana\dashboards') -Filter *.json -ErrorAction SilentlyContinue)
     if ($files.Count -eq 0) { Write-OpsLog -Level WARN -Message 'No Grafana dashboards in monitoring/grafana/dashboards yet; skipping import.'; return }
@@ -92,7 +94,7 @@ $failed = $false
 
 # VM vCPU quota (D4s_v5 and D16s_v5 are both in the DSv5 family). VMs already in the RG are in currentValue.
 $need = 4 + 16 * $loadCount
-$have = Invoke-Az -AllowFail @('vm', 'list', '-g', $rg, '--query', '[].hardwareProfile.vmSize')
+$have = Invoke-Az -AllowFail @('vm', 'list', '-g', $rg, '--query', "[?tags.reproRole!='mongo'].hardwareProfile.vmSize")
 if ($have -and -not ($have | Where-Object { $_.PSObject.Properties['Failed'] })) {
     $need -= (@($have) | ForEach-Object { if ($_ -match '^Standard_D(\d+)') { [int]$Matches[1] } } | Measure-Object -Sum).Sum
     if ($need -lt 0) { $need = 0 }
@@ -118,7 +120,7 @@ foreach ($size in ($wantSizes | Select-Object -Unique)) {
 }
 
 # DocumentDB: region/API support, cluster name, and vCore quota (best effort - see README)
-$existing = @(Invoke-Az @('resource', 'list', '-g', $rg, '--resource-type', 'Microsoft.DocumentDB/mongoClusters', '--query', '[].name') -AllowFail)
+$existing = @(Invoke-Az @('resource', 'list', '-g', $rg, '--resource-type', 'Microsoft.DocumentDB/mongoClusters', '--query', "[?tags.benchPart!='true'].name") -AllowFail)
 $haveCluster = ($existing.Count -gt 0 -and -not $existing[0].PSObject.Properties['Failed'] -and $existing[0])
 if (-not $haveCluster) {
     $suffix = if ($p.suffix) { $p.suffix } else { $null }
@@ -165,7 +167,7 @@ Write-OpsLog -Level RESULT -Message ("Deployment succeeded in {0:hh\:mm\:ss}." -
 finally { Remove-Item $tmpParams -ErrorAction SilentlyContinue }
 
 # ---------- 5. post-deploy checks ----------
-$clusterId = @(Invoke-Az @('resource', 'list', '-g', $rg, '--resource-type', 'Microsoft.DocumentDB/mongoClusters', '--query', '[].id'))[0]
+$clusterId = @(Invoke-Az @('resource', 'list', '-g', $rg, '--resource-type', 'Microsoft.DocumentDB/mongoClusters', '--query', "[?tags.benchPart!='true'].id"))[0]
 $cs = Invoke-Az @('rest', '--method', 'post', '--url', "https://management.azure.com$($clusterId)/listConnectionStrings?api-version=$script:DocDbApi")
 foreach ($c in $cs.connectionStrings) {
     $opts = ($c.connectionString -split '\?', 2)[1]

@@ -57,12 +57,14 @@ to test on Azure DocumentDB vs MongoDB 8.0**, not an assumption:
 |---|---|---|
 | Topology | **new 1-shard cluster** (the existing 2-shard cluster can't reduce its shard count; it stays paused and unused) | 1 replica set (no sharding: avoids mongos / config servers) |
 | No HA | primary only | single-node replica set (`w:1`) |
-| HA | primary + synchronous standby (ZoneRedundantPreferred) | 3-node replica set across zones, `w:majority` |
-| Compute | M40 / M50 / M60 / M80 | D4s_v5 / D8s_v5 / D16s_v5 / D32s_v5 (same vCPU and 4 GiB per vCPU) |
+| HA | primary + synchronous standby (ZoneRedundantPreferred) | 3-node replica set in zone 2 (same zone, see below), `w:majority` |
+| Compute | M40 / M50 / M60 / M80 | AMD Das_v6: D4as_v6 / D8as_v6 / D16as_v6 / D32as_v6 (same vCPU and 4 GiB per vCPU), zone 2 |
 | Storage | 512 GiB | Premium SSD v2 512 GiB; IOPS / MB/s set per tier from the DocumentDB measurement (below) |
 | Network | private endpoint, same VNet | private IP, same VNet, Linux (Ubuntu 24.04), XFS |
 | Security | TLS 1.2+, SCRAM-SHA-256 | TLS 1.2+ (lab CA installed on the client VMs), SCRAM-SHA-256 with default settings |
 | Client | same VMs, MongoDB.Driver 3.11.1, identical code and settings; only the connection string differs | same |
+
+MongoDB nodes run on AMD Das_v6 in zone 2 (this subscription blocks zonal Intel Dsv5/v6 in West US 2; Premium SSD v2 needs a zonal VM). The 3-node replica set is therefore same-zone, while DocumentDB HA is ZoneRedundantPreferred; the report states this.
 
 **Data:** the same generator seeds both systems (no dump / restore): `calc_input` 44–50 KB documents plus
 `calc_output` ~300 B documents, index `{ReqId: 1}`, about **250 GB**. That is ~1.8× the RAM of M80 (128 GiB ≈ 137 GB)
@@ -71,8 +73,9 @@ Storage use stays ≤ ~60 % of 512 GiB including the L and Q16 collections.
 
 **MongoDB disk performance, per tier.** At each tier the DocumentDB H6 insert ramp runs first. Its peak 1-minute
 `IOPS` (Max) and the matching MB/s (from `NetworkBytesIngress`) set the MongoDB disk, capped by the VM's own disk
-limit, before MongoDB runs. Both the measured value and any VM cap are reported (Dsv5 uncached limits, verified at
-deploy: D4s ~6,400 IOPS / 145 MB/s, D8s ~12,800 / 290, D16s ~25,600 / 600, D32s ~51,200 / 865). Premium SSD v2
+limit, before MongoDB runs. Both the measured value and any VM cap are reported (Das_v6 uncached Premium SSD v2 limits,
+Microsoft Learn Dasv6-series, burst not used: D4as_v6 7,600 IOPS / 180 MB/s, D8as_v6 15,200 / 360, D16as_v6 30,400 /
+720, D32as_v6 57,600 / 1,440; a new disk starts at the limit of its size). Premium SSD v2
 performance can change **4 times per 24 h, and disk creation counts as one**. Changes planned: day 1 creation + M50
 (2); day 3 M60, M80, M40 (3, > 24 h after creation); day 4 new secondaries created at the M40 value, then M50 on all 3
 disks (1 change each). This fits.
@@ -85,8 +88,9 @@ disks (1 change each). This fits.
   sequentially with all load VMs, alternating which system goes first.
 - **Repeat runs:** at M50 the headline tests (H2, H5, H6, H7) run twice per system. If the runs differ by > 15 %, a
   third run decides. Other tiers run once, so their results are labelled "single run".
-- **M80 client capacity:** the regional quota is 100 vCPU. At M80 both systems use the same 4 load VMs (4 × D16s_v5 +
-  vm-probe D4s_v5 + MongoDB D32s_v5 = 100). If a load VM still exceeds ~70 % CPU, that M80 result is labelled
+- **M80 client capacity:** the regional quota is 100 vCPU. At M80 both systems use the same 4 load VMs: 4 × D16s_v5 +
+  vm-probe D4s_v5 = 68 vCPU in the DSv5 family, MongoDB D32as_v6 = 32 vCPU in the Dav6 family; the 100 vCPU regional
+  total still applies (68 + 32 = 100). If a load VM still exceeds ~70 % CPU, that M80 result is labelled
   "client-bound" and a quota increase is requested before any rerun.
 - Each system keeps its defaults; anything tuned is listed in the report (e.g. MongoDB `wiredTigerCacheSizeGB` stays default).
 - What isn't comparable is stated, not hidden: managed-service features (backups, patching, HA automation) vs
@@ -187,7 +191,7 @@ so `serverStatus` / `currentOp` support is checked; MongoDB: `serverStatus.conne
 | Day | Work | Hours |
 |---|---|---|
 | 0 | Code: `infra/modules/mongovm.bicep`, `Repro.Bench` (async ramps, H, L, continuity probe, Q / M suites), MongoDB metrics collector, HTML report generator; unit tests. No new Azure resources | ~1 day |
-| 1 | Deploy 1-shard DocumentDB M50 + MongoDB D8s_v5 (~0.5 h); seed both in parallel, ~250 GB each (~2.5 h); DocumentDB H6 insert ramp → set MongoDB disk; **Q early block** (Q16 + Q14, Q1, Q6, Q9, Q13; ~2.5 h, parallel) | ~6 h |
+| 1 | Deploy 1-shard DocumentDB M50 + MongoDB D8as_v6 (~0.5 h); seed both in parallel, ~250 GB each (~2.5 h); DocumentDB H6 insert ramp → set MongoDB disk; **Q early block** (Q16 + Q14, Q1, Q6, Q9, Q13; ~2.5 h, parallel) | ~6 h |
 | 2 | M50 H run 1 (all H, parallel, ~2 h) + run 2 of H2 / H5 / H6 / H7 (~1 h); L1–L3 (~2.2 h, parallel); M1 (~1 h); Q8 | ~6.5 h |
 | 3 | S1 (M50 → M60): H2 / H5 / H6 / H7 at M60 (~1.7 h); S1 (M60 → M80): same at M80 with 4 load VMs (~1.7 h); S2 (M80 → M40); H5 / H6 / H7 at M40 HA off (~1.5 h) | ~6.5 h |
 | 4 | S3 at M40 (MongoDB initial sync ~1–1.5 h runs in the background while DocumentDB HA enables, 15–37 min); A1 at M40 HA on (~1.5 h); A2–A4 (~1 h); S4 (M40 → M50 HA); A1 at M50 HA on (~1.5 h); S5; S6 | ~7.5 h |
@@ -199,19 +203,19 @@ so `serverStatus` / `currentOp` support is checked; MongoDB: `serverStatus.conne
 ## Cost estimate (USD, pay-as-you-go retail prices, West US 2, from the public Azure retail price API)
 
 Hourly rates used: DocumentDB compute per physical node M30 0.29, M40 0.57, M50 1.14, M60 2.29, M80 4.57
-(HA = ×2; confirm in the pricing calculator), storage 512 GiB ≈ $2 per day per node. MongoDB Linux VMs D4s 0.19,
-D8s 0.38, D16s 0.77, D32s 1.54. Premium SSD v2 512 GiB at ~20k IOPS / 600 MB/s ≈ $0.20 per hour per disk, **billed
+(HA = ×2; confirm in the pricing calculator), storage 512 GiB ≈ $2 per day per node. MongoDB Linux VMs (Das_v6) D4as 0.18,
+D8as 0.36, D16as 0.73, D32as 1.45. Premium SSD v2 512 GiB at ~15-60k IOPS ≈ $0.20 per hour per disk, **billed
 24 h a day, also while the VM is stopped**. Windows load VMs D16s 1.50 (×2, ×4 at M80) plus vm-probe D4s 0.38. The
 existing paused 2-shard cluster (M30, kept by decision) ≈ $17.5 per day. Log Analytics / Grafana ingestion isn't included.
 
 | Day | Main items | ≈ USD |
 |---|---|---|
 | 0 | existing paused cluster only | 18 |
-| 1 | DocumentDB M50 10 h + M40 overnight, MongoDB D8s 10 h, load + probe VMs 10 h, 1 disk, existing cluster | 80 |
+| 1 | DocumentDB M50 10 h + M40 overnight, MongoDB D8as 10 h, load + probe VMs 10 h, 1 disk, existing cluster | 80 |
 | 2 | same as day 1 | 80 |
-| 3 | M60 / M80 / M40 ~3 h each, MongoDB D16s / D32s / D4s, 2 extra load VMs 3 h, existing cluster | 105 |
-| 4 | M40 HA 5 h + M50 HA 4 h, 3 × D4s then 3 × D8s, 3 disks, existing cluster | 95 |
-| 5 | M50 5 h, D8s 5 h, clients 5 h, then teardown | 50 |
+| 3 | M60 / M80 / M40 ~3 h each, MongoDB D16as / D32as / D4as, 2 extra load VMs 3 h, existing cluster | 105 |
+| 4 | M40 HA 5 h + M50 HA 4 h, 3 × D4as then 3 × D8as, 3 disks, existing cluster | 95 |
+| 5 | M50 5 h, D8as 5 h, clients 5 h, then teardown | 50 |
 | **Total** | | **≈ 430** |
 
 **End of each day:** the new cluster is scaled to M40 with HA off (cheap overnight, and the scale-down is a measured

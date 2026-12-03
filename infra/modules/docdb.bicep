@@ -1,5 +1,7 @@
 // Azure DocumentDB cluster (public access off), private endpoint + private DNS, diagnostics,
 // and the connection-string secrets in Key Vault.
+// Used by main.bicep (lab cluster, defaults) and bench.bicep (capability benchmark cluster: existing DNS zone,
+// own private endpoint and secret names).
 param location string
 param tags object
 param clusterName string
@@ -16,6 +18,12 @@ param peSubnetId string
 param privateDnsZoneName string
 param workspaceId string
 param keyVaultName string
+@description('false = use the existing zone privateDnsZoneName in this RG (created and linked by the lab deployment).')
+param createDnsZone bool = true
+param peName string = 'pe-docdb'
+@description('Key Vault secrets: <secretPrefix>-conn and <secretPrefix>-conn-template.')
+#disable-next-line secure-secrets-in-params // a name prefix, not a secret
+param secretPrefix string = 'docdb'
 
 resource cluster 'Microsoft.DocumentDB/mongoClusters@2026-09-01' = {
   name: clusterName
@@ -35,13 +43,13 @@ resource cluster 'Microsoft.DocumentDB/mongoClusters@2026-09-01' = {
   }, empty(serverVersion) ? {} : { serverVersion: serverVersion })
 }
 
-resource dnsZone 'Microsoft.Network/privateDnsZones@2024-06-01' = {
+resource dnsZone 'Microsoft.Network/privateDnsZones@2024-06-01' = if (createDnsZone) {
   name: privateDnsZoneName
   location: 'global'
   tags: tags
 }
 
-resource dnsLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2024-06-01' = {
+resource dnsLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2024-06-01' = if (createDnsZone) {
   parent: dnsZone
   name: 'link-vnet-repro'
   location: 'global'
@@ -53,14 +61,14 @@ resource dnsLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2024-06-
 }
 
 resource pe 'Microsoft.Network/privateEndpoints@2024-05-01' = {
-  name: 'pe-docdb'
+  name: peName
   location: location
   tags: tags
   properties: {
     subnet: { id: peSubnetId }
     privateLinkServiceConnections: [
       {
-        name: 'pe-docdb-conn'
+        name: '${peName}-conn'
         properties: {
           privateLinkServiceId: cluster.id
           groupIds: [ 'MongoCluster' ]
@@ -77,10 +85,11 @@ resource peDns 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups@2024-05-
     privateDnsZoneConfigs: [
       {
         name: 'mongocluster'
-        properties: { privateDnsZoneId: dnsZone.id }
+        properties: { privateDnsZoneId: resourceId('Microsoft.Network/privateDnsZones', privateDnsZoneName) }
       }
     ]
   }
+  dependsOn: [ dnsZone ]
 }
 
 resource diag 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
@@ -102,13 +111,13 @@ var connTemplate = cluster.properties.connectionString
 
 resource secConnTemplate 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
   parent: kv
-  name: 'docdb-conn-template'
+  name: '${secretPrefix}-conn-template'
   properties: { value: connTemplate }
 }
 
 resource secConn 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
   parent: kv
-  name: 'docdb-conn'
+  name: '${secretPrefix}-conn'
   properties: {
     value: replace(replace(connTemplate, '<user>', uriComponent(adminUser)), '<password>', uriComponent(adminPassword))
   }

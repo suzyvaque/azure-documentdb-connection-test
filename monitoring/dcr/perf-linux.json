@@ -1,0 +1,30 @@
+{
+  "$comment": "DCR body for Linux perf counters every 10 s (MongoDB nodes of the capability benchmark). Loaded by infra/bench.bicep; destinations are injected there.",
+  "description": "Bench MongoDB node perf counters (CPU, memory, disk, network) -> Perf",
+  "dataSources": {
+    "performanceCounters": [
+      {
+        "name": "benchLinuxPerf10s",
+        "streams": [ "Microsoft-Perf" ],
+        "samplingFrequencyInSeconds": 10,
+        "counterSpecifiers": [
+          "\\Processor(*)\\% Processor Time",
+          "\\Memory(*)\\Available MBytes Memory",
+          "\\Memory(*)\\% Used Memory",
+          "\\Logical Disk(*)\\Disk Transfers/sec",
+          "\\Logical Disk(*)\\Disk Reads/sec",
+          "\\Logical Disk(*)\\Disk Writes/sec",
+          "\\Logical Disk(*)\\Disk Read Bytes/sec",
+          "\\Logical Disk(*)\\Disk Write Bytes/sec",
+          "\\Network(*)\\Total Bytes"
+        ]
+      }
+    ]
+  },
+  "dataFlows": [
+    {
+      "streams": [ "Microsoft-Perf" ],
+      "destinations": [ "law" ]
+    }
+  ]
+}

@@ -3,6 +3,10 @@
     Pause the lab to save cost: deallocate ALL tagged VMs, disable HA, scale the cluster down to the
     lowest compute tier it accepts. Shard count and storage cannot be reduced and are left as is.
     Never touches data/collections and never deletes anything. Idempotent.
+    Capability benchmark (branch capabilities): the MongoDB nodes (mongo-0N, Linux, tag reproRole=mongo) carry the
+    same purpose tag, so they are deallocated too (their Premium SSD v2 disks are kept and keep billing). The RUNNING
+    marker check and the ops-log copy run on the Windows VMs only. The benchmark DocumentDB cluster (benchPart=true)
+    is NOT touched: use scripts/bench-ops.ps1 -Action EndOfDay for it.
 
 .EXAMPLE
     ./scripts/pause.ps1 -WhatIf     # print the plan only
@@ -24,12 +28,14 @@ $tiers = 'M10', 'M20', 'M25', 'M30', 'M40', 'M50', 'M60', 'M80', 'M200'
 
 $vms = @(Get-ReproVms -Cfg $cfg)
 $running = @($vms | Where-Object { $_.powerState -eq 'VM running' })
+# RunPowerShellScript only on the Windows VMs (the benchmark's Linux MongoDB nodes have no L:\ markers)
+$runningWin = @($running | Where-Object { $_.role -ne 'mongo' })
 $cluster = Get-ReproCluster -Cfg $cfg
 Write-OpsLog -Message ("Pause requested. Cluster {0}: tier {1}, HA {2}, shards {3}, storage {4} GB. VMs: {5} ({6} running)." -f $cluster.Name, $cluster.Tier, $cluster.HaMode, $cluster.ShardCount, $cluster.StorageGb, $vms.Count, $running.Count)
 
 # 1. Refuse while a test is running (each test process writes L:\repro-logs\RUNNING-{runId})
-if ($running.Count -gt 0) {
-    $r = Invoke-VmScriptParallel -Cfg $cfg -VmNames $running.name -Script @'
+if ($runningWin.Count -gt 0) {
+    $r = Invoke-VmScriptParallel -Cfg $cfg -VmNames $runningWin.name -Script @'
 $live = @()
 foreach ($m in @(Get-ChildItem 'L:\repro-logs' -Filter 'RUNNING*' -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*.stale' })) {
     $procId = if ((Get-Content $m.FullName -Raw) -match 'pid=(\d+)') { [int]$Matches[1] } else { 0 }
@@ -69,8 +75,8 @@ else {
 }
 
 # Leave a line in the VMs' ops log before they go down
-if ($running.Count -gt 0 -and $PSCmdlet.ShouldProcess(($running.name -join ', '), 'Write ops log line')) {
-    Send-OpsLogToVms -Cfg $cfg -VmNames $running.name -ScriptName 'pause'
+if ($runningWin.Count -gt 0 -and $PSCmdlet.ShouldProcess(($runningWin.name -join ', '), 'Write ops log line')) {
+    Send-OpsLogToVms -Cfg $cfg -VmNames $runningWin.name -ScriptName 'pause'
 }
 
 # 3. Deallocate all VMs in parallel
