@@ -191,6 +191,7 @@ public sealed class LatencyHistogram
     {
         if (ex is ProbeFailedException pf) return $"{pf.FailedPhase}:{(pf.InnerException is null ? "failed" : ErrorKey(pf.InnerException))}";
         if (ex is TaskFailedException tf) return $"task.{tf.FailedPhase}:{(tf.InnerException is null ? "failed" : ErrorKey(tf.InnerException))}";
+        if (ex is System.Net.Sockets.SocketException se) return $"SocketException:{se.SocketErrorCode}";
         if (ex is MongoCommandException mce) return $"{ex.GetType().Name}:{mce.CodeName ?? mce.Code.ToString(CultureInfo.InvariantCulture)}";
         if (ex is TimeoutException && ex.Message.Contains("waiting for a connection", StringComparison.OrdinalIgnoreCase)) return "TimeoutException:checkout";
         if (ex is TimeoutException && ex.Message.Contains("selecting a server", StringComparison.OrdinalIgnoreCase)) return "TimeoutException:serverSelection";
