@@ -1,16 +1,19 @@
-# Capability benchmark plan (branch `capabilities`) – DRAFT for review
+# Capability benchmark plan (branch `capabilities`) – DRAFT v2 for review
 
-Goal: give future Azure DocumentDB adopters measured numbers for sizing and operations: what an M50 / M60 / M80
-2-shard cluster can sustain with and without HA, what scaling and HA changes cost in availability, and where the
-query engine behaves differently from MongoDB. Builds on [documentdb-capabilities.md](documentdb-capabilities.md).
+Goal: give future Azure DocumentDB adopters measured numbers for sizing and operations, **head-to-head against
+self-managed MongoDB Community 8.0 with the same vCores and RAM**. The focus is metrics that matter to HPC / batch
+workloads (connection setup and storms, many short tasks, point reads and small updates), plus HA behaviour,
+scaling downtime and query-engine differences. Builds on [documentdb-capabilities.md](documentdb-capabilities.md).
+The report is a static HTML in the same style as a head-to-head load-test report: headline ratio cards,
+throughput and latency-percentile charts, and a per-task table (avg / p99 / p99.9).
 
 ## What the documentation states (checked 2026-12-03)
 
 | Item | Documented | Source |
 |---|---|---|
-| Tiers | M50 8 vCore / 32 GiB, M60 16 / 64, M80 32 / 128, M200 64 / 256 (per shard) | Compute and storage |
+| Tiers | M40 4 vCore / 16 GiB, M50 8 / 32, M60 16 / 64, M80 32 / 128 (per shard) | Compute and storage |
 | Connections, ops/s, throughput per tier | **not documented** | – |
-| Storage IOPS | Premium SSD v2 "configured with the highest achievable IOPS and bandwidth that the compute tier can push" – no number per tier | Compute and storage |
+| Storage IOPS | Premium SSD v2 "configured with the highest achievable IOPS and bandwidth that the compute tier can push", no number per tier | Compute and storage |
 | Query time | default 120 s, overridable per query with `maxTimeMS` | Limits |
 | Query memory | tier-dependent, ~150 MiB at M80; cross-node data per query 1 GB | Limits |
 | Sort | "done in memory and doesn't push down to the index" | Limits |
@@ -20,86 +23,107 @@ query engine behaves differently from MongoDB. Builds on [documentdb-capabilitie
 | HA enable / disable | "no database downtime" | High availability |
 | HA failover | reads no downtime; writes "may require internal service retries … seen as write slowness"; synchronous replication | High availability |
 
-So the plan targets exactly the gaps: per-tier capacity, the HA write cost, and verifying the "no interruption"
-claims from a client's point of view.
+The plan targets the gaps: per-tier capacity, the HA write cost, and checking the "no interruption" claims from a
+client's point of view, each against MongoDB on identical hardware.
 
-## Why the earlier numbers were not the cluster's limit
+## Systems under test
 
-T3/T7 used synchronous threads (≤ 64 per VM). Client CPU was 13 % and the busiest shard reached 57 % CPU, so the
-limit was round-trip latency × thread count. The new benchmark uses **async, in-flight-concurrency ramps** (e.g. 64 →
-256 → 1,024 → 2,048 operations in flight in total) with a sized `maxPoolSize`, and adds load VMs only if a client VM
-exceeds ~70 % CPU. The regional quota allows up to 6 × D16s_v5 load VMs (currently 2).
-
-## B – Capacity per configuration (M50, M60, M80 × HA off / on)
-
-Each configuration runs the same suite. A step lasts 3 min. A ramp stops when throughput stops rising
-(< 5 % gain) or p99 > 10× the step-1 p99. Recorded per step: ops/s, p50/p95/p99, errors, and server CPU / memory / IOPS per shard.
-
-| ID | Workload | Why |
+| | DocumentDB | MongoDB Community 8.0 |
 |---|---|---|
-| B1 | Indexed point read, **hot** key set (fits in RAM) | CPU-bound read ceiling |
-| B2 | Indexed point read, **cold** random keys over the 463 GB collection | IOPS / RAM-bound; tier RAM differs 4× |
-| B3 | Update of ~300 B docs by `_id` | write ceiling; HA synchronous-replication cost |
-| B4 | Insert 47 KB docs into a scratch collection (dropped after the step) | write bandwidth; protects storage |
-| B5 | Mixed customer-like (FindOne + update, 1 : 1) | realistic headline number |
-| C1 | Held connections: open idle authenticated connections in steps of 2,000 until failure or 20,000 | undocumented connection ceiling per tier |
-| C2 | New connections/s ramp beyond T4 (300 → 600 → 1,200/s) | handshake capacity per tier |
+| Topology | **new 1-shard cluster** (the existing 2-shard cluster can't reduce its shard count) | 1 replica set (no sharding: avoids mongos / config servers) |
+| No HA | primary only | single-node replica set (`w:1`) |
+| HA | primary + synchronous standby (ZoneRedundantPreferred) | 3-node replica set across zones, `w:majority` |
+| Compute | M40 / M50 / M60 / M80 | D4s_v5 / D8s_v5 / D16s_v5 / D32s_v5 (same vCPU and 4 GiB per vCPU) |
+| Storage | 512 GiB | Premium SSD v2 512 GiB, IOPS / MB/s set to the DocumentDB maximum measured at the same tier |
+| Network | private endpoint, same VNet | private IP, same VNet and subnet class, Linux (Ubuntu 24.04), XFS |
+| Security | TLS 1.2+, SCRAM-SHA-256 | TLS 1.2+ (lab CA installed on the client VMs), SCRAM-SHA-256 with default settings |
+| Client | same VMs, MongoDB.Driver 3.11.1, identical code and settings; only the connection string differs | same |
 
-HA comparison = same config, same steps, HA on vs off: write p50/p99 and ceiling difference.
+Data on both: the same seed (`calc_input` 44–50 KB docs plus `calc_output` ~300 B docs, index `{ReqId: 1}`), sized to
+~160 GB so that it exceeds RAM at every tier (cold reads are real). Same document count on both, verified before the run.
 
-## S – Availability during scaling and HA changes
+## Fairness rules
 
-During every transition a **continuity probe** runs from 2 VMs: 4 clients each doing a write + read every 100 ms
-on a pooled connection, plus one new connection per second. Two client variants:
-`retryWrites=false` (the portal connection string) and `retryWrites=true`.
-It records every error with its type, the gaps between successes (worst gap = observed downtime), and latency spikes.
+- Same client VMs, region, driver, connection options, pool sizes, warm-up (2 min) and step lengths. The run order
+  alternates (A-B, then B-A at the next tier) to cancel time-of-day effects.
+- Each system keeps its defaults; anything tuned is listed in the report (e.g. MongoDB `wiredTigerCacheSizeGB` stays default).
+- Every number is from at least 2 runs. If the runs differ by > 15 %, a third run decides.
+- What isn't comparable is stated, not hidden: managed-service features (backups, patching, HA automation) vs
+  self-managed effort, and the price per hour of each configuration (listed next to the results).
 
-Planned order (each scale step doubles as a transition test and avoids redundant HA toggles):
+## HPC / batch comparison suite (both systems, M50 / M60 / M80, HA off)
 
-| # | Transition | Covers | Then bench |
-|---|---|---|---|
-| 1 | M30 → M50, HA off | scale up, no HA | M50 off |
-| 2 | enable HA (M50) | HA enable | M50 on |
-| 3 | M50 → M60, HA on | scale up, HA | M60 on |
-| 4 | M60 → M80, HA on | scale up, HA | M80 on |
-| 5 | M80 → M60, HA on | **scale down, HA** | – |
-| 6 | disable HA (M60) | HA disable | M60 off |
-| 7 | M60 → M80, HA off | scale up, no HA | M80 off + Q suite |
-| 8 | M80 → M30, HA off (pause) | **scale down, no HA** | – |
+Each step lasts 3 min. A ramp stops when throughput rises < 5 % or p99 > 10× the step-1 p99. Recorded: ops/s,
+avg / p50 / p99 / p99.9, errors by type, server CPU / memory / IOPS. MongoDB server metrics come from a
+node_exporter-like collector into the same Log Analytics workspace.
 
-A customer-triggered HA failover isn't exposed as far as we know. I'll check the API once (e.g. a restart or failover
-operation) and only use it if it exists; otherwise failover behaviour stays "not covered".
+| ID | Metric | HPC relevance |
+|---|---|---|
+| H1 | New-connection phases (DNS, TCP, TLS, hello, SASL, first query) p50 / p99 / p99.9 | one connection per task; SCRAM cost differs per server |
+| H2 | New connections/s ramp 100 → 300 → 600 → 1,200 → 2,400: achieved rate, handshake p99, errors | connection storm at batch start |
+| H3 | Held idle authenticated connections in steps of 2,000 up to 20,000: ceiling, server memory per connection | nodes × pool size |
+| H4 | Burst after 30 min idle: first-operation latency, error rate | Monday-morning pattern |
+| H5 | Indexed `FindOne` by `ReqId`, async in-flight ramp 64 → 2,048: QPS ceiling and percentiles, hot vs cold keys | core read |
+| H6 | Update ~300 B by `_id` ramp; insert 47 KB ramp into a scratch collection (dropped afterwards) | calc_output / calc_input |
+| H7 | **Customer task** (new client → FindOne → 2 updates → dispose) at 176 concurrent slots: tasks/s, per-phase latency | headline "task" row |
+| H8 | Slow query vs neighbours: 4 concurrent index walks during H5 at 50 % load, neighbour p99 | noisy batch jobs; MongoDB has no default time limit |
 
-## Q – Query engine vs MongoDB (once, at M80 HA off; Q8 at every tier)
+The extra load VMs (up to 2) are added only if a client VM exceeds ~70 % CPU.
+
+## HA behaviour (both systems, M40 and M50 only)
+
+The purpose is to see how HA changes behaviour, not to rank tiers.
 
 | ID | Check |
 |---|---|
-| Q1 | Sort on an indexed field + `limit`: is the cost proportional to the matching set (in-memory sort, as documented) rather than the limit? Compare equality + sort, range + sort, and `_id` sort. |
-| Q2 | Compound index: prefix use, equality-sort-range order, a non-prefix field |
+| A1 | H5 / H6 / H7 with HA on vs off: write latency and ceiling cost of synchronous replication (DocumentDB standby vs MongoDB `w:majority`) |
+| A2 | Failover: DocumentDB, if a customer-triggerable failover / restart API exists (checked once; otherwise "not covered"); MongoDB `rs.stepDown()` and primary VM restart. Measured by the continuity probe |
+| A3 | Read behaviour on the standby / secondaries: DocumentDB standby isn't readable; MongoDB `secondaryPreferred` |
+
+## S – Availability during scaling and HA changes (continuity probe)
+
+During every transition a **continuity probe** runs from 2 VMs: 4 clients doing a write + read every 100 ms on a pooled
+connection, plus one new connection per second, once with `retryWrites=false` (the portal connection string) and once
+with `retryWrites=true`. It records every error with its type, the gaps between successes (worst gap = observed
+downtime) and latency spikes.
+
+| # | DocumentDB transition | MongoDB equivalent |
+|---|---|---|
+| S1 | M50 → M60 → M80, HA off (scale up) | single node VM resize (stop / resize / start) |
+| S2 | M80 → M40, HA off (scale down) | VM resize down |
+| S3 | enable HA at M40 | add 2 members + initial sync |
+| S4 | M40 → M50, HA on (scale up with HA) | rolling resize: secondaries, then stepDown + primary |
+| S5 | M50 → M40, HA on (scale down with HA) | rolling resize down |
+| S6 | disable HA at M40 | remove 2 members |
+
+## Q – Query engine: DocumentDB vs MongoDB 8.0 on the same data (M50 or M60, HA off)
+
+Each check runs on both systems: explain plan, timing and result, judged "same" / "different" with evidence.
+
+| ID | Check |
+|---|---|
+| Q1 | Sort on an indexed field + `limit`: cost proportional to the matching set (in-memory sort, as documented) or to the limit; equality + sort, range + sort, `_id` sort |
+| Q2 | Compound index: prefix use, equality-sort-range order, non-prefix field |
 | Q3 | `$in`, `$or` (index union?), `$ne` / `$nin`, `$exists`, `null` |
 | Q4 | `$regex`: anchored prefix vs unanchored vs case-insensitive |
 | Q5 | Covered query (projection of indexed fields only): FETCH or not |
-| Q6 | Plan choice with two candidate indexes; `hint()` support and effect |
-| Q7 | `countDocuments({})`, `estimatedDocumentCount`, `distinct` cost on 463 GB |
-| Q8 | Aggregation memory limit per tier (`$group` high cardinality, unindexed `$sort`): threshold, error, `allowDiskUse` |
-| Q9 | Cross-node 1 GB per-query data limit: error and message |
-| Q10 | Index build on a ~20 GB collection under write load: build time, write-latency impact, unique (blocking) vs non-unique |
-| Q11 | Limit behaviour: transaction > 30 s, cursor idle > 10 min, `maxTimeMS` override above 120 s |
-| Q12 | Query from any node (multi-shard): enable it and compare latency / plan |
+| Q6 | Plan choice with two candidate indexes; `hint()` support and effect; plan cache |
+| Q7 | `countDocuments({})`, `estimatedDocumentCount`, `distinct` on ~160 GB |
+| Q8 | Aggregation memory limit (`$group` with high cardinality, unindexed `$sort`): threshold, error, `allowDiskUse` (at every tier on DocumentDB) |
+| Q9 | Index walk / skip + sort / collection scan (T5 shapes): time and time-limit behaviour |
+| Q10 | Index build on ~20 GB under write load: build time, write-latency impact, unique vs non-unique |
+| Q11 | Limits: transaction > 30 s, idle cursor > 10 min, `maxTimeMS` above 120 s |
 
-Each check compares the result with documented MongoDB behaviour and states "same" / "different" with evidence
-(explain plan + timing).
+## Safeguards, cost and schedule
 
-## Constraints and safeguards
-
-- Storage is ~60 % per shard: B4 writes only into a scratch collection that is dropped after each step. Q10 uses a
-  ~20 GB collection that is dropped afterwards. Nothing else grows.
-- Same rules as before: `--deadline-kst`, cost-control tags and the tag guard, no secrets, scan hooks.
-  Lab values are masked in committed results.
-- Results go to `results/` per configuration plus an updated `documentdb-capabilities.md` (sizing table per tier).
-
-## Effort and cost (estimate)
-
-- Code: new `Repro.Bench` project (async ramp, continuity probe, connection ceiling, Q suite) ~½ day before any cluster time.
-- Runtime: ~1.5 h of benchmarks per configuration × 6, plus transitions (10–37 min each, ~2.5 h), plus ~2 h for the Q suite.
-  That is about **2.5 daytime sessions** with the cluster at M50–M80, plus 0–4 extra D16s_v5 VMs only while a ramp needs them.
+- Quota (West US 2, 100 vCPU, 36 in use): MongoDB runs one size at a time (≤ D32s_v5 single node = 68 vCPU in use;
+  3 × D8s_v5 = 60). Up to 2 extra load VMs fit only when MongoDB is ≤ D16s_v5.
+- New resources: 1-shard DocumentDB cluster, MongoDB VMs + Premium SSD v2 disks, all in the lab RG with the same
+  tags and tag guard. Scratch collections are dropped after each step. Same rules as before: `--deadline-kst`, no
+  secrets, scan hooks, lab values masked.
+- Results: `results/` per configuration (JSON + markdown) and `results/compare-documentdb-vs-mongodb.html`, plus an
+  updated `documentdb-capabilities.md` (sizing table per tier).
+- Code: `infra/modules/mongovm.bicep`, `Repro.Bench` (async ramps, H1–H8, continuity probe, Q suite), a MongoDB
+  metrics collector and an HTML report generator. About 1 day before any cluster time.
+- Runtime: day 1 deploy + seed both (~2 × 1.5 h in parallel) and H at M50; day 2 H at M60 / M80 and S1–S2; day 3
+  HA (A1–A3, S3–S6) at M40 / M50 and the Q suite. **About 3 daytime sessions.**
