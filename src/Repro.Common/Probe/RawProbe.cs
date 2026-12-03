@@ -31,6 +31,10 @@ public sealed class RawProbe
     private readonly TimeSpan _connectTimeout;
     private readonly TimeSpan _socketTimeout;
 
+    /// <summary>Close with RST (linger 0) instead of FIN: the client keeps no TIME_WAIT entry, so high new-connection rates to one
+    /// host:port aren't limited by the client's ephemeral ports (~16k ports / 240 s TIME_WAIT = ~68 connections/s sustained).</summary>
+    public bool AbortiveClose { get; init; }
+
     public RawProbe(string connectionString, TimeSpan? connectTimeout = null, TimeSpan? socketTimeout = null)
     {
         var url = new MongoUrl(connectionString);
@@ -168,6 +172,7 @@ public sealed class RawProbe
         }
         finally
         {
+            if (AbortiveClose && socket is not null) { try { socket.LingerState = new LingerOption(true, 0); } catch { } }
             try { ssl?.Dispose(); } catch { }
             try { socket?.Dispose(); } catch { }
         }

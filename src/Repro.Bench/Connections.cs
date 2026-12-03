@@ -80,9 +80,10 @@ public static class Connections
         var pauseSec = a.Int("pause-sec", 30);
         var vms = Math.Max(1, a.Int("load-vm-count", Math.Max(1, Bench.EnvInt("REPRO_LOAD_VM_COUNT"))));
         var maxInFlight = a.Int("max-in-flight", 4000);
-        await using var b = await Bench.StartAsync("H2", a, [new("ratesTotal", string.Join(",", rates)), new("stepSec", stepSec.ToString()), new("loadVmCount", vms.ToString())]).ConfigureAwait(false);
+        var abortive = a.Bool("abortive-close", true);
+        await using var b = await Bench.StartAsync("H2", a, [new("ratesTotal", string.Join(",", rates)), new("stepSec", stepSec.ToString()), new("loadVmCount", vms.ToString()), new("abortiveClose", abortive.ToString())]).ConfigureAwait(false);
         var reqId = await RandomReqIdAsync(b).ConfigureAwait(false);
-        var probe = new RawProbe(b.Conn);
+        var probe = new RawProbe(b.Conn) { AbortiveClose = abortive };
         for (var i = 0; i < rates.Length && !b.Ct.IsCancellationRequested; i++)
         {
             var perVm = rates[i] / (double)vms;
@@ -146,9 +147,11 @@ public static class Connections
                     tasks.Add(Task.Run(async () =>
                     {
                         var id = Interlocked.Increment(ref holdNo);
+                        var openSw = Stopwatch.StartNew();
                         var r = await probe.RunAsync(Names.Database, Names.Input("aged"), reqId, b.Ct, hold: async (stream, ct) =>
                         {
                             held[id] = stream;
+                            opens.Record(openSw.Elapsed.TotalMilliseconds);
                             opened.TrySetResult();
                             await release.Task.WaitAsync(ct).ConfigureAwait(false);
                         }).ConfigureAwait(false);
