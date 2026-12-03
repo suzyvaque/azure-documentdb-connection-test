@@ -24,6 +24,7 @@ public sealed class RawProbe
     public static readonly string[] Phases = ["DNS", "TCP", "TLS", "hello", "SASL", "first query"];
 
     private readonly string _host;
+    private readonly int _port;
     private readonly bool _isSrv;
     private readonly string _user;
     private readonly string _password;
@@ -35,13 +36,17 @@ public sealed class RawProbe
         var url = new MongoUrl(connectionString);
         _isSrv = url.Scheme == MongoDB.Driver.Core.Configuration.ConnectionStringScheme.MongoDBPlusSrv;
         _host = url.Server.Host;
+        _port = url.Server.Port;
         _user = url.Username ?? throw new ArgumentException("Connection string has no user.");
         _password = url.Password ?? throw new ArgumentException("Connection string has no password.");
         _connectTimeout = connectTimeout ?? TimeSpan.FromSeconds(30);
         _socketTimeout = socketTimeout ?? TimeSpan.FromSeconds(60);
     }
 
-    public async Task<RawProbeResult> RunAsync(string database, string collection, string reqId, CancellationToken ct = default)
+    /// <param name="endpoint">Connect to this host:port instead of the connection string's (e.g. the current replica-set primary).</param>
+    /// <param name="hold">Called after a successful first query, before the connection is closed (keeps it open while it runs).</param>
+    public async Task<RawProbeResult> RunAsync(string database, string collection, string reqId, CancellationToken ct = default,
+        DnsEndPoint? endpoint = null, Func<Stream, CancellationToken, Task>? hold = null)
     {
         double? dns = null, tcp = null, tls = null, hello = null, sasl = null, query = null;
         var total = Stopwatch.StartNew();
@@ -60,7 +65,8 @@ public sealed class RawProbe
             string target;
             using (var cts = Timeout(_connectTimeout, ct))
             {
-                if (_isSrv)
+                if (endpoint is not null) { target = endpoint.Host; port = endpoint.Port; }
+                else if (_isSrv)
                 {
                     var lookup = new LookupClient(new LookupClientOptions { UseCache = false, Timeout = _connectTimeout, Retries = 0 });
                     var srv = await lookup.QueryAsync($"_mongodb._tcp.{_host}", QueryType.SRV, cancellationToken: cts.Token).ConfigureAwait(false);
@@ -69,7 +75,7 @@ public sealed class RawProbe
                     target = rec.Target.Value.TrimEnd('.');
                     port = rec.Port;
                 }
-                else { target = _host; port = 10260; }
+                else { target = _host; port = _port; }
             }
             IPAddress[] addrs;
             using (var cts = Timeout(_connectTimeout, ct))
@@ -135,6 +141,11 @@ public sealed class RawProbe
             }
             query = sw.Elapsed.TotalMilliseconds;
             total.Stop();
+            if (hold is not null)
+            {
+                phase = "hold";
+                await hold(ssl, ct).ConfigureAwait(false);
+            }
             return new RawProbeResult(new PhaseTimings(dns, tcp, tls, hello, sasl, query, total.Elapsed.TotalMilliseconds), null, null, connId, port, found);
         }
         catch (Exception ex)
@@ -149,6 +160,7 @@ public sealed class RawProbe
                 case "TLS": tls = failedMs; break;
                 case "hello": hello = failedMs; break;
                 case "SASL": sasl = failedMs; break;
+                case "hold": break;
                 default: query = failedMs; break;
             }
             var err = ex is OperationCanceledException && !ct.IsCancellationRequested ? new TimeoutException($"{phase} timed out after {failedMs:0} ms.", ex) : ex;

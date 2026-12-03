@@ -14,7 +14,7 @@ public static class Program
     private const string Usage = """
         Repro.Aging - data model setup and collection aging (H3)
 
-          setup     [--variants aged,fresh]             create calc_input_*/calc_output_*, shard on {ReqId: hashed}, index {ReqId: 1}
+          setup     [--variants aged,fresh] [--shard true|false]   create calc_input_*/calc_output_*, shard on {ReqId: hashed} (unless --shard false), index {ReqId: 1}
           seed      --variant aged|fresh [--count 20000] [--payload fixed|dist] [--threads 16]
           churn     [--variant aged] [--target-ops 0] [--duration-min 360] [--insert-threads 8] [--update-threads 32]
                     [--payload fixed|dist] [--deadline-kst 23:30|none]
@@ -58,18 +58,19 @@ public static class Program
     private static async Task<int> SetupAsync(Args a)
     {
         var variants = a.List("variants", "aged,fresh").Select(Names.Check).ToArray();
+        var shard = a.Bool("shard", true);
         a.EnsureAllUsed();
         await using var run = new ReproRun("AGING", "admin");
         await run.HeaderAsync(Names.Database, a.All.Append(new("cmd", "setup")), 0);
         using var c = await AdminClientAsync(4);
         foreach (var v in variants)
             foreach (var coll in new[] { Names.Input(v), Names.Output(v) })
-                await CreateShardIndexAsync(run, c, coll);
+                await CreateShardIndexAsync(run, c, coll, shard);
         run.Footer(run.Fail == 0 ? Verdict.NotReproduced : Verdict.Inconclusive, run.Fail == 0 ? "setup done" : $"{run.Fail} step(s) failed");
         return run.Fail == 0 ? 0 : 1;
     }
 
-    internal static async Task CreateShardIndexAsync(ReproRun run, IMongoClient c, string coll)
+    internal static async Task CreateShardIndexAsync(ReproRun run, IMongoClient c, string coll, bool shard = true)
     {
         var db = c.GetDatabase(Names.Database);
         await StepAsync(run, $"create {coll}", async () =>
@@ -77,7 +78,7 @@ public static class Program
             try { await db.CreateCollectionAsync(coll); }
             catch (MongoCommandException ex) when (ex.CodeName == "NamespaceExists" || ex.Code == 48) { }
         });
-        await StepAsync(run, $"shard {coll} on ReqId hashed", async () =>
+        if (shard) await StepAsync(run, $"shard {coll} on ReqId hashed", async () =>
         {
             try
             {
@@ -88,6 +89,11 @@ public static class Program
                 });
             }
             catch (MongoCommandException ex) when (ex.Message.Contains("already", StringComparison.OrdinalIgnoreCase)) { }
+            catch (MongoCommandException ex) when (ex.Code == 59 || ex.CodeName == "CommandNotFound" || ex.Code == 203 || ex.CodeName == "NoShardingEnabled")
+            {
+                // Self-managed MongoDB replica set (benchmark target): no sharding; the collection stays unsharded.
+                run.Log.Info($"{coll}: not a sharded deployment ({ex.CodeName}); left unsharded.");
+            }
         });
         await StepAsync(run, $"index {coll} {{ReqId:1}}", () =>
             db.GetCollection<BsonDocument>(coll).Indexes.CreateOneAsync(new CreateIndexModel<BsonDocument>(new BsonDocument("ReqId", 1))));
