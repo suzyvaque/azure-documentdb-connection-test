@@ -64,8 +64,11 @@ $m = [ordered]@{ collection = $Collection; workers = $Workers; toolsVersion = $T
 
 function Run-Tool([string]$Exe, [string[]]$ArgList) {
     $sw = [Diagnostics.Stopwatch]::StartNew()
+    # The tools log progress to stderr; with EAP=Stop, PS 5.1 would turn that into a terminating error.
+    $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     $out = & "$tools\bin\$Exe" @ArgList 2>&1 | ForEach-Object { "$_" }
     $code = $LASTEXITCODE
+    $ErrorActionPreference = $eap
     # Tool output redacts credentials; keep only the tail, without any URI.
     $tail = ($out | Select-Object -Last 4 | ForEach-Object { $_ -replace 'mongodb(\+srv)?://\S+', '<uri>' }) -join ' | '
     [pscustomobject]@{ Sec = [Math]::Round($sw.Elapsed.TotalSeconds, 1); Code = $code; Tail = $tail }
