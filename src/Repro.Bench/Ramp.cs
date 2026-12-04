@@ -22,7 +22,7 @@ public static class Ramp
     /// Each level: settle (discarded), then a measured step. Stops early by <see cref="StopReason"/> unless disabled.
     /// </summary>
     public static async Task<List<(int Level, StepSummary S)>> ClosedLoopAsync(Bench b, string variant, IReadOnlyList<int> levels, TimeSpan step,
-        TimeSpan settle, Func<int, CancellationToken, Task> op, bool stopRule = true, Func<int, StepSummary, IDictionary<string, object?>?>? more = null, TimeSpan? warmup = null)
+        TimeSpan settle, Func<int, CancellationToken, Task> op, bool stopRule = true, Func<int, StepSummary, IDictionary<string, object?>?>? more = null, TimeSpan? warmup = null, Func<Task>? beforeEachStep = null)
     {
         var results = new List<(int, StepSummary)>();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(b.Ct);
@@ -40,6 +40,7 @@ public static class Ramp
                     var w = workers.Count;
                     workers.Add(Task.Run(() => WorkerAsync(w)));
                 }
+                if (beforeEachStep is not null) await beforeEachStep().ConfigureAwait(false);
                 box.H = new LatencyHistogram();
                 await Task.Delay(i == 0 && warmup is { } wu ? wu : settle, b.Ct).ConfigureAwait(false);
                 var h = new LatencyHistogram();

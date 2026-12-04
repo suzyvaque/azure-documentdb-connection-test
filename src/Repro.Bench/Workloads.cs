@@ -64,22 +64,28 @@ public static class Workloads
         }
         else
         {
-            await db.DropCollectionAsync(Scratch, b.Ct).ConfigureAwait(false);
-            await db.CreateCollectionAsync(Scratch, cancellationToken: b.Ct).ConfigureAwait(false);
-            var scratch = db.GetCollection<BsonDocument>(Scratch);
+            // One scratch collection per load VM, dropped and recreated before every step: the data written stays bounded by one
+            // step (~rate x 135 s x 47 KB) instead of the whole ramp (on day 3 a 2-VM ramp filled DocumentDB's 512 GB -> read-only).
+            var scratchName = $"{Scratch}_{Environment.MachineName.ToLowerInvariant().Replace('-', '_')}";
+            var scratch = db.GetCollection<BsonDocument>(scratchName);
+            async Task Reset()
+            {
+                await db.DropCollectionAsync(scratchName, b.Ct).ConfigureAwait(false);
+                await db.CreateCollectionAsync(scratchName, cancellationToken: b.Ct).ConfigureAwait(false);
+            }
             var gen = new PayloadGenerator(PayloadGenerator.Mode.Fixed);
             try
             {
                 await Ramp.ClosedLoopAsync(b, variant, r.Levels, r.Step, r.Settle, async (_, ct) =>
                     await scratch.InsertOneAsync(gen.InputDoc(Guid.NewGuid().ToString()), cancellationToken: ct).ConfigureAwait(false),
-                    warmup: r.Warmup,
+                    warmup: r.Warmup, beforeEachStep: Reset,
                     more: (_, s) => new Dictionary<string, object?> { ["mbPerSec"] = Math.Round(s.OpsPerSec * 47.0 / 1024, 1) }).ConfigureAwait(false);
             }
             finally
             {
                 // Storage is limited: never leave the scratch data behind.
-                await db.DropCollectionAsync(Scratch).ConfigureAwait(false);
-                b.Log.Info($"H6: dropped {Scratch}.");
+                await db.DropCollectionAsync(scratchName).ConfigureAwait(false);
+                b.Log.Info($"H6: dropped {scratchName}.");
             }
         }
         b.Run.Footer(Verdict.NotReproduced, $"H6 {variant} done");
