@@ -1,19 +1,66 @@
 [
     {
         "system":  "mongo",
+        "tier":  "M50",
+        "id":  "H6",
+        "variant":  "insert",
+        "runNo":  null,
+        "note":  "Stopped at 32 in flight with server CPU 16-33 %: the MongoDB data disk was at 100 % of its write bandwidth (350 MB/s, the M50 configuration\u0027s 360 MB/s Premium SSD v2 / D8as_v6 limit; ~3x write amplification over the ~110 MB/s document payload). A disk-bandwidth limit of this configuration, not a MongoDB ceiling.",
+        "excludeFromRatio":  true
+    },
+    {
+        "system":  "*",
+        "tier":  "M50",
+        "id":  "H2",
+        "variant":  "newconn-rate",
+        "runNo":  null,
+        "before":  "2026-12-04T00:00:00Z",
+        "note":  "Day-1 H2 runs were client-bound (uncached SRV lookup per connection on DocumentDB; client TIME_WAIT port exhaustion on MongoDB); superseded by the 2026-12-04 runs.",
+        "excludeFromRatio":  true
+    },
+    {
+        "system":  "docdb",
+        "tier":  "M60",
+        "id":  "H6",
+        "variant":  "insert",
+        "runNo":  1,
+        "note":  "INVALID: the 2-VM insert ramp filled the 512 GB storage (57 % -\u003e 99.8 %) and DocumentDB went read-only (12,550 NotWritablePrimary). Harness fixed (per-VM scratch dropped every step); rerun as runNo 3.",
+        "excludeFromRatio":  true
+    },
+    {
+        "system":  "docdb",
+        "tier":  "M60",
+        "id":  "H7",
+        "variant":  "task",
+        "runNo":  1,
+        "note":  "INVALID: storage full (read-only) - 0 tasks/s, 31,528 NotWritablePrimary. Rerun as runNo 3.",
+        "excludeFromRatio":  true
+    },
+    {
+        "system":  "docdb",
+        "tier":  "M60",
+        "id":  "H5",
+        "variant":  "cold",
+        "runNo":  1,
+        "note":  "2-VM run; superseded for the comparison by the 1-VM run (runNo 3) that ran in parallel with MongoDB.",
+        "excludeFromRatio":  true
+    },
+    {
+        "system":  "docdb",
+        "tier":  "M60",
+        "id":  "H6",
+        "variant":  "update",
+        "runNo":  1,
+        "note":  "2-VM run; superseded for the comparison by the 1-VM run (runNo 3).",
+        "excludeFromRatio":  true
+    },
+    {
+        "system":  "mongo",
         "tier":  "M60",
         "id":  "H2",
         "variant":  "*",
         "runNo":  1,
-        "note":  [
-                     "Stopped at 32 in flight with server CPU 16-33 %: the MongoDB data disk was at 100 % of its write bandwidth (350 MB/s, the M50 configuration\u0027s 360 MB/s Premium SSD v2 / D8as_v6 limit; ~3x write amplification over the ~110 MB/s document payload). A disk-bandwidth limit of this configuration, not a MongoDB ceiling.",
-                     "Day-1 H2 runs were client-bound (uncached SRV lookup per connection on DocumentDB; client TIME_WAIT port exhaustion on MongoDB); superseded by the 2026-12-04 runs.",
-                     "INVALID: the 2-VM insert ramp filled the 512 GB storage (57 % -\u003e 99.8 %) and DocumentDB went read-only (12,550 NotWritablePrimary). Harness fixed (per-VM scratch dropped every step); rerun as runNo 3.",
-                     "INVALID: storage full (read-only) - 0 tasks/s, 31,528 NotWritablePrimary. Rerun as runNo 3.",
-                     "2-VM run; superseded for the comparison by the 1-VM run (runNo 3) that ran in parallel with MongoDB.",
-                     "2-VM run; superseded for the comparison by the 1-VM run (runNo 3).",
-                     "INVALID: the two load VMs started 38 min apart (run-command start on vm-load-01 took 37 min), so the \"2-VM\" steps ran on one VM at a time. Rerun as runNo 3 (1 VM, parallel with DocumentDB); H2 rerun with 2 VMs started together."
-                 ],
+        "note":  "INVALID: the two load VMs started 38 min apart (run-command start on vm-load-01 took 37 min), so the \"2-VM\" steps ran on one VM at a time. Rerun as runNo 3 (1 VM, parallel with DocumentDB); H2 rerun with 2 VMs started together.",
         "excludeFromRatio":  true
     },
     {
@@ -22,15 +69,7 @@
         "id":  "H3",
         "variant":  "*",
         "runNo":  1,
-        "note":  [
-                     "Stopped at 32 in flight with server CPU 16-33 %: the MongoDB data disk was at 100 % of its write bandwidth (350 MB/s, the M50 configuration\u0027s 360 MB/s Premium SSD v2 / D8as_v6 limit; ~3x write amplification over the ~110 MB/s document payload). A disk-bandwidth limit of this configuration, not a MongoDB ceiling.",
-                     "Day-1 H2 runs were client-bound (uncached SRV lookup per connection on DocumentDB; client TIME_WAIT port exhaustion on MongoDB); superseded by the 2026-12-04 runs.",
-                     "INVALID: the 2-VM insert ramp filled the 512 GB storage (57 % -\u003e 99.8 %) and DocumentDB went read-only (12,550 NotWritablePrimary). Harness fixed (per-VM scratch dropped every step); rerun as runNo 3.",
-                     "INVALID: storage full (read-only) - 0 tasks/s, 31,528 NotWritablePrimary. Rerun as runNo 3.",
-                     "2-VM run; superseded for the comparison by the 1-VM run (runNo 3) that ran in parallel with MongoDB.",
-                     "2-VM run; superseded for the comparison by the 1-VM run (runNo 3).",
-                     "INVALID: the two load VMs started 38 min apart (run-command start on vm-load-01 took 37 min), so the \"2-VM\" steps ran on one VM at a time. Rerun as runNo 3 (1 VM, parallel with DocumentDB); H2 rerun with 2 VMs started together."
-                 ],
+        "note":  "INVALID: the two load VMs started 38 min apart (run-command start on vm-load-01 took 37 min), so the \"2-VM\" steps ran on one VM at a time. Rerun as runNo 3 (1 VM, parallel with DocumentDB); H2 rerun with 2 VMs started together.",
         "excludeFromRatio":  true
     },
     {
@@ -39,15 +78,7 @@
         "id":  "H5",
         "variant":  "*",
         "runNo":  1,
-        "note":  [
-                     "Stopped at 32 in flight with server CPU 16-33 %: the MongoDB data disk was at 100 % of its write bandwidth (350 MB/s, the M50 configuration\u0027s 360 MB/s Premium SSD v2 / D8as_v6 limit; ~3x write amplification over the ~110 MB/s document payload). A disk-bandwidth limit of this configuration, not a MongoDB ceiling.",
-                     "Day-1 H2 runs were client-bound (uncached SRV lookup per connection on DocumentDB; client TIME_WAIT port exhaustion on MongoDB); superseded by the 2026-12-04 runs.",
-                     "INVALID: the 2-VM insert ramp filled the 512 GB storage (57 % -\u003e 99.8 %) and DocumentDB went read-only (12,550 NotWritablePrimary). Harness fixed (per-VM scratch dropped every step); rerun as runNo 3.",
-                     "INVALID: storage full (read-only) - 0 tasks/s, 31,528 NotWritablePrimary. Rerun as runNo 3.",
-                     "2-VM run; superseded for the comparison by the 1-VM run (runNo 3) that ran in parallel with MongoDB.",
-                     "2-VM run; superseded for the comparison by the 1-VM run (runNo 3).",
-                     "INVALID: the two load VMs started 38 min apart (run-command start on vm-load-01 took 37 min), so the \"2-VM\" steps ran on one VM at a time. Rerun as runNo 3 (1 VM, parallel with DocumentDB); H2 rerun with 2 VMs started together."
-                 ],
+        "note":  "INVALID: the two load VMs started 38 min apart (run-command start on vm-load-01 took 37 min), so the \"2-VM\" steps ran on one VM at a time. Rerun as runNo 3 (1 VM, parallel with DocumentDB); H2 rerun with 2 VMs started together.",
         "excludeFromRatio":  true
     },
     {
@@ -56,15 +87,7 @@
         "id":  "H6",
         "variant":  "*",
         "runNo":  1,
-        "note":  [
-                     "Stopped at 32 in flight with server CPU 16-33 %: the MongoDB data disk was at 100 % of its write bandwidth (350 MB/s, the M50 configuration\u0027s 360 MB/s Premium SSD v2 / D8as_v6 limit; ~3x write amplification over the ~110 MB/s document payload). A disk-bandwidth limit of this configuration, not a MongoDB ceiling.",
-                     "Day-1 H2 runs were client-bound (uncached SRV lookup per connection on DocumentDB; client TIME_WAIT port exhaustion on MongoDB); superseded by the 2026-12-04 runs.",
-                     "INVALID: the 2-VM insert ramp filled the 512 GB storage (57 % -\u003e 99.8 %) and DocumentDB went read-only (12,550 NotWritablePrimary). Harness fixed (per-VM scratch dropped every step); rerun as runNo 3.",
-                     "INVALID: storage full (read-only) - 0 tasks/s, 31,528 NotWritablePrimary. Rerun as runNo 3.",
-                     "2-VM run; superseded for the comparison by the 1-VM run (runNo 3) that ran in parallel with MongoDB.",
-                     "2-VM run; superseded for the comparison by the 1-VM run (runNo 3).",
-                     "INVALID: the two load VMs started 38 min apart (run-command start on vm-load-01 took 37 min), so the \"2-VM\" steps ran on one VM at a time. Rerun as runNo 3 (1 VM, parallel with DocumentDB); H2 rerun with 2 VMs started together."
-                 ],
+        "note":  "INVALID: the two load VMs started 38 min apart (run-command start on vm-load-01 took 37 min), so the \"2-VM\" steps ran on one VM at a time. Rerun as runNo 3 (1 VM, parallel with DocumentDB); H2 rerun with 2 VMs started together.",
         "excludeFromRatio":  true
     },
     {
@@ -73,15 +96,7 @@
         "id":  "H7",
         "variant":  "*",
         "runNo":  1,
-        "note":  [
-                     "Stopped at 32 in flight with server CPU 16-33 %: the MongoDB data disk was at 100 % of its write bandwidth (350 MB/s, the M50 configuration\u0027s 360 MB/s Premium SSD v2 / D8as_v6 limit; ~3x write amplification over the ~110 MB/s document payload). A disk-bandwidth limit of this configuration, not a MongoDB ceiling.",
-                     "Day-1 H2 runs were client-bound (uncached SRV lookup per connection on DocumentDB; client TIME_WAIT port exhaustion on MongoDB); superseded by the 2026-12-04 runs.",
-                     "INVALID: the 2-VM insert ramp filled the 512 GB storage (57 % -\u003e 99.8 %) and DocumentDB went read-only (12,550 NotWritablePrimary). Harness fixed (per-VM scratch dropped every step); rerun as runNo 3.",
-                     "INVALID: storage full (read-only) - 0 tasks/s, 31,528 NotWritablePrimary. Rerun as runNo 3.",
-                     "2-VM run; superseded for the comparison by the 1-VM run (runNo 3) that ran in parallel with MongoDB.",
-                     "2-VM run; superseded for the comparison by the 1-VM run (runNo 3).",
-                     "INVALID: the two load VMs started 38 min apart (run-command start on vm-load-01 took 37 min), so the \"2-VM\" steps ran on one VM at a time. Rerun as runNo 3 (1 VM, parallel with DocumentDB); H2 rerun with 2 VMs started together."
-                 ],
+        "note":  "INVALID: the two load VMs started 38 min apart (run-command start on vm-load-01 took 37 min), so the \"2-VM\" steps ran on one VM at a time. Rerun as runNo 3 (1 VM, parallel with DocumentDB); H2 rerun with 2 VMs started together.",
         "excludeFromRatio":  true
     }
 ]
