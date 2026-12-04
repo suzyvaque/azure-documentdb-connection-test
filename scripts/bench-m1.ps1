@@ -71,8 +71,8 @@ function Run-Tool([string]$Exe, [string[]]$ArgList) {
     [pscustomobject]@{ Sec = [Math]::Round($sw.Elapsed.TotalSeconds, 1); Code = $code; Tail = $tail }
 }
 
-Say INFO "Dumping $Database.$Collection from MongoDB to the temp disk (tools $ToolsVersion)."
-$d = Run-Tool 'mongodump.exe' @("--uri=$src", "--db=$Database", "--collection=$Collection", "--out=$dumpDir", '--numParallelCollections=1')
+Say INFO "Dumping $Database.$Collection from MongoDB to $DumpDir (tools $ToolsVersion)."
+$d = Run-Tool 'mongodump.exe' @("--uri=$src", '--authenticationDatabase=admin', "--db=$Database", "--collection=$Collection", "--out=$dumpDir", '--numParallelCollections=1')
 $bytes = (Get-ChildItem -Recurse $dumpDir -File | Measure-Object Length -Sum).Sum
 $m.dumpSec = $d.Sec; $m.dumpExit = $d.Code; $m.dumpGb = [Math]::Round($bytes / 1GB, 2)
 Say $(if ($d.Code -eq 0) { 'INFO' } else { 'FAIL' }) "mongodump exit $($d.Code) in $($d.Sec) s, $($m.dumpGb) GB. $($d.Tail)"
@@ -80,7 +80,7 @@ Say $(if ($d.Code -eq 0) { 'INFO' } else { 'FAIL' }) "mongodump exit $($d.Code) 
 $verdict = 'supported'
 if ($d.Code -eq 0) {
     Say INFO "Restoring into DocumentDB $Database.$Target with $Workers insertion workers (indexes built at the end)."
-    $r = Run-Tool 'mongorestore.exe' @("--uri=$dst", "--nsFrom=$Database.$Collection", "--nsTo=$Database.$Target", '--drop',
+    $r = Run-Tool 'mongorestore.exe' @("--uri=$dst", '--authenticationDatabase=admin', "--nsFrom=$Database.$Collection", "--nsTo=$Database.$Target", '--drop',
         '--numParallelCollections=1', "--numInsertionWorkersPerCollection=$Workers", "--dir=$dumpDir")
     $m.restoreSec = $r.Sec; $m.restoreExit = $r.Code
     $m.restoreGbPerHour = if ($r.Sec -gt 0) { [Math]::Round($m.dumpGb / ($r.Sec / 3600), 1) } else { $null }
