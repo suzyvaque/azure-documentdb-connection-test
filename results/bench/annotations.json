@@ -1,0 +1,21 @@
+[
+  {
+    "system": "mongo",
+    "tier": "M50",
+    "id": "H6",
+    "variant": "insert",
+    "runNo": null,
+    "note": "Stopped at 32 in flight with server CPU 16-33 %: the MongoDB data disk was at 100 % of its write bandwidth (350 MB/s, the M50 configuration's 360 MB/s Premium SSD v2 / D8as_v6 limit; ~3x write amplification over the ~110 MB/s document payload). A disk-bandwidth limit of this configuration, not a MongoDB ceiling.",
+    "excludeFromRatio": true
+  },
+  {
+    "system": "*",
+    "tier": "M50",
+    "id": "H2",
+    "variant": "newconn-rate",
+    "runNo": null,
+    "before": "2026-12-04T00:00:00Z",
+    "note": "Day-1 H2 runs were client-bound (uncached SRV lookup per connection on DocumentDB; client TIME_WAIT port exhaustion on MongoDB); superseded by the 2026-12-04 runs.",
+    "excludeFromRatio": true
+  }
+]
