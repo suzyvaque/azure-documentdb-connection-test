@@ -73,6 +73,7 @@ public static class Program
                 "m2" => await Queries.M2Async(a),
                 "probe" => await Continuity.ProbeAsync(a),
                 "drop" => await DropAsync(a),
+                "colls" => await CollsAsync(a),
                 _ => Help(),
             };
         }
@@ -80,6 +81,25 @@ public static class Program
     }
 
     private static int Help() { Console.WriteLine(Usage); return 2; }
+
+    /// <summary>colls: size / storageSize / index size of every collection in the benchmark database (storage checks).</summary>
+    private static async Task<int> CollsAsync(Args a)
+    {
+        await using var b = await Bench.StartAsync("COLLS", a, []);
+        using var c = b.Client(2);
+        var db = c.GetDatabase(Repro.Common.Data.Names.Database);
+        double total = 0;
+        foreach (var n in (await db.ListCollectionNamesAsync(cancellationToken: b.Ct)).ToList(b.Ct).OrderBy(x => x))
+        {
+            var m = await LongRun.StorageAsync(db, n, b.Ct);
+            double Gb(string k) => m.TryGetValue(k, out var v) && v is double d ? d / 1024 / 1024 / 1024 : 0;
+            total += Gb("storageSize") + Gb("totalIndexSize");
+            b.Log.Info($"{n}: count {(m.TryGetValue("count", out var cnt) ? cnt : "?")}, size {Gb("size"):0.0} GB, storage {Gb("storageSize"):0.0} GB, indexes {Gb("totalIndexSize"):0.0} GB.");
+        }
+        b.Log.Result($"Total storage + indexes: {total:0.0} GB.");
+        b.Run.Footer(Repro.Common.Logging.Verdict.NotReproduced, $"{total:0.0} GB");
+        return 0;
+    }
 
     /// <summary>drop --colls a,b [--target ...]: drops bench scratch collections (only bench_* names).</summary>
     private static async Task<int> DropAsync(Args a)
