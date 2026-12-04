@@ -132,7 +132,7 @@ public static class Connections
     public static bool ClientSide(string key) =>
         key.StartsWith("skipped:", StringComparison.Ordinal) || key.Contains("MongoWaitQueueFullException", StringComparison.Ordinal)
         || key.Contains("SocketException:AddressAlreadyInUse", StringComparison.Ordinal) || key.Contains("SocketException:NoBufferSpaceAvailable", StringComparison.Ordinal)
-        || key.Contains("TimeoutException:checkout", StringComparison.Ordinal);
+        || key.Contains("TimeoutException:checkout", StringComparison.Ordinal) || key.StartsWith("DNS:", StringComparison.Ordinal);
 
     public static async Task<int> H3Async(Args a)
     {
@@ -143,7 +143,7 @@ public static class Connections
         var vms = Math.Max(1, a.Int("load-vm-count", Math.Max(1, Bench.EnvInt("REPRO_LOAD_VM_COUNT"))));
         await using var b = await Bench.StartAsync("H3", a, [new("stepTotal", stepTotal.ToString()), new("maxTotal", maxTotal.ToString()), new("loadVmCount", vms.ToString())]).ConfigureAwait(false);
         var reqId = await RandomReqIdAsync(b).ConfigureAwait(false);
-        var probe = new RawProbe(b.Conn);
+        var probe = new RawProbe(b.Conn) { AbortiveClose = true }; var ep = await probe.ResolveEndpointAsync(b.Ct).ConfigureAwait(false); // SRV once, like a driver
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var held = new ConcurrentDictionary<long, Stream>();
         long holdNo = 0;
@@ -170,7 +170,7 @@ public static class Connections
                     {
                         var id = Interlocked.Increment(ref holdNo);
                         var openSw = Stopwatch.StartNew();
-                        var r = await probe.RunAsync(Names.Database, Names.Input("aged"), reqId, b.Ct, hold: async (stream, ct) =>
+                        var r = await probe.RunAsync(Names.Database, Names.Input("aged"), reqId, b.Ct, ep, hold: async (stream, ct) =>
                         {
                             held[id] = stream;
                             opens.Record(openSw.Elapsed.TotalMilliseconds);
