@@ -22,8 +22,8 @@ Set-Location C:\repro
 git fetch -q origin $Branch 2>&1 | Out-Null
 git checkout -q -B $Branch origin/$Branch 2>&1 | Out-Null
 'branch ' + (git rev-parse --short HEAD)
-& { $ca }
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\set-portrange.ps1 -Start 1025 -Num 64510 -TimeWaitSec 30
+& { $ca }
 "@
 $r = Invoke-VmScriptParallel -Cfg $cfg -VmNames $vmList -Script $s
 foreach ($k in ($r.Keys | Sort-Object)) { Write-OpsLog -Vm $k -Message (("$($r[$k])" -split "`n" | Where-Object { $_ -match '^branch|^CA-|port range|TcpTimedWaitDelay' } | ForEach-Object { $_.Trim() }) -join ' | ') }
