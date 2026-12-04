@@ -35,6 +35,11 @@ public sealed class RawProbe
     /// host:port aren't limited by the client's ephemeral ports (~16k ports / 240 s TIME_WAIT = ~68 connections/s sustained).</summary>
     public bool AbortiveClose { get; init; }
 
+    /// <summary>Resolve each host's A record once per probe instance (drivers keep resolved addresses; per-probe lookups
+    /// overloaded the client resolver at ~1,200/s per VM). TLS still validates the host name.</summary>
+    public bool CacheAddresses { get; init; }
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, IPAddress[]> _addrCache = new(StringComparer.OrdinalIgnoreCase);
+
     public RawProbe(string connectionString, TimeSpan? connectTimeout = null, TimeSpan? socketTimeout = null)
     {
         var url = new MongoUrl(connectionString);
@@ -92,8 +97,13 @@ public sealed class RawProbe
                 else { target = _host; port = _port; }
             }
             IPAddress[] addrs;
-            using (var cts = Timeout(_connectTimeout, ct))
-                addrs = await Dns.GetHostAddressesAsync(target, AddressFamily.InterNetwork, cts.Token).ConfigureAwait(false);
+            if (CacheAddresses && _addrCache.TryGetValue(target, out var cached)) addrs = cached;
+            else
+            {
+                using (var cts = Timeout(_connectTimeout, ct))
+                    addrs = await Dns.GetHostAddressesAsync(target, AddressFamily.InterNetwork, cts.Token).ConfigureAwait(false);
+                if (CacheAddresses && addrs.Length > 0) _addrCache[target] = addrs;
+            }
             if (addrs.Length == 0) throw new InvalidOperationException("No A record.");
             dns = sw.Elapsed.TotalMilliseconds;
 

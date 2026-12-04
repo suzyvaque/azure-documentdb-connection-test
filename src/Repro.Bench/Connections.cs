@@ -85,7 +85,7 @@ public static class Connections
         var dnsOnce = a.Bool("dns-once", true);
         await using var b = await Bench.StartAsync("H2", a, [new("ratesTotal", string.Join(",", rates)), new("stepSec", stepSec.ToString()), new("loadVmCount", vms.ToString()), new("abortiveClose", abortive.ToString()), new("dnsOnce", dnsOnce.ToString())]).ConfigureAwait(false);
         var reqId = await RandomReqIdAsync(b).ConfigureAwait(false);
-        var probe = new RawProbe(b.Conn) { AbortiveClose = abortive };
+        var probe = new RawProbe(b.Conn) { AbortiveClose = abortive, CacheAddresses = dnsOnce };
         // Drivers resolve SRV once; per-probe uncached SRV lookups made DocumentDB DNS-bound (~170/s) on day 1.
         DnsEndPoint? ep = dnsOnce ? await probe.ResolveEndpointAsync(b.Ct).ConfigureAwait(false) : null;
         for (var i = 0; i < rates.Length && !b.Ct.IsCancellationRequested; i++)
@@ -108,17 +108,22 @@ public static class Connections
             var total = s.Ops + s.Errors;
             var skipped = s.ErrorsByType.TryGetValue("skipped:maxInFlight", out var sk) ? sk : 0;
             var clientErrors = s.ErrorsByType.Where(kv => ClientSide(kv.Key)).Sum(kv => kv.Value);
-            var clientBound = total > 0 && ((double)skipped / total > 0.01 || clientErrors > 0);
+            // Skips alone don't mean client-bound: they also happen when the SERVER handshake slows down (in-flight cap fills).
+            // Client-bound = client-side errors, slow client DNS, or skips while the server-facing phases stayed fast.
+            double P50(string ph) => phases.TryGetValue(ph, out var h) && h.Count > 0 ? h.Percentile(50) : 0;
+            var serverSlow = P50("TCP") + P50("TLS") + P50("hello") + P50("SASL") > 1000;
+            var dnsSlow = P50("DNS") > 100;
+            var clientBound = total > 0 && (clientErrors > 0 || dnsSlow || ((double)skipped / total > 0.01 && !serverSlow));
             b.Step(s, "newconn-rate", i + 1, maxInFlight, targetRate: perVm, phases: PhaseDict(phases),
                 more: new Dictionary<string, object?>
                 {
                     ["targetRateTotal"] = rates[i], ["achievedPerSec"] = Math.Round(s.Ops / s.Seconds, 1), ["dnsOnce"] = dnsOnce, ["abortiveClose"] = abortive,
-                    ["skippedPct"] = total > 0 ? Math.Round(100.0 * skipped / total, 2) : 0, ["clientErrors"] = clientErrors, ["clientBound"] = clientBound,
+                    ["skippedPct"] = total > 0 ? Math.Round(100.0 * skipped / total, 2) : 0, ["clientErrors"] = clientErrors, ["clientBound"] = clientBound, ["serverHandshakeSlow"] = serverSlow, ["clientDnsSlow"] = dnsSlow,
                 });
             var achieved = s.Ops / s.Seconds;
             if (achieved < perVm * 0.9 || (total > 0 && (double)s.Errors / total > 0.05))
             {
-                b.Log.Info($"H2: stops after {rates[i]}/s total: achieved {achieved:0.0}/s of {perVm:0.0}/s on this VM, errors {s.Errors}{(clientBound ? " - CLIENT-BOUND (skipped > 1 % or client-side errors): not a server limit" : "")}.");
+                b.Log.Info($"H2: stops after {rates[i]}/s total: achieved {achieved:0.0}/s of {perVm:0.0}/s on this VM, errors {s.Errors}{(clientBound ? " - CLIENT-BOUND (client errors, slow client DNS, or skips with fast server phases): not a server limit" : serverSlow ? " - SERVER-BOUND (server handshake phases p50 > 1 s)" : "")}.");
                 break;
             }
             if (i < rates.Length - 1) { try { await Task.Delay(TimeSpan.FromSeconds(pauseSec), b.Ct).ConfigureAwait(false); } catch (OperationCanceledException) { break; } }
@@ -143,7 +148,7 @@ public static class Connections
         var vms = Math.Max(1, a.Int("load-vm-count", Math.Max(1, Bench.EnvInt("REPRO_LOAD_VM_COUNT"))));
         await using var b = await Bench.StartAsync("H3", a, [new("stepTotal", stepTotal.ToString()), new("maxTotal", maxTotal.ToString()), new("loadVmCount", vms.ToString())]).ConfigureAwait(false);
         var reqId = await RandomReqIdAsync(b).ConfigureAwait(false);
-        var probe = new RawProbe(b.Conn) { AbortiveClose = true }; var ep = await probe.ResolveEndpointAsync(b.Ct).ConfigureAwait(false); // SRV once, like a driver
+        var probe = new RawProbe(b.Conn) { AbortiveClose = true, CacheAddresses = true }; var ep = await probe.ResolveEndpointAsync(b.Ct).ConfigureAwait(false); // SRV once, like a driver
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var held = new ConcurrentDictionary<long, Stream>();
         long holdNo = 0;
