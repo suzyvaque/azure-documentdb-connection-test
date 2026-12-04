@@ -29,7 +29,7 @@ $vms = @(Get-ReproVms -Cfg $cfg)
 $loads = @($vms | Where-Object { $_.name -match '^vm-load-(\d+)$' })
 $maxIdx = ($loads | ForEach-Object { [int]($_.name -replace '^vm-load-', '') } | Measure-Object -Maximum).Maximum
 if (-not $maxIdx) { $maxIdx = 0 }
-$newNames = 1..$Count | ForEach-Object { 'vm-load-{0:D2}' -f ($maxIdx + $_) }
+$newNames = 1..$Count | ForEach-Object { 'vm-load-{0:D2}' -f [int]($maxIdx + $_) }
 
 $refVm = if ($loads) { Invoke-Az @('vm', 'show', '-g', $rg, '-n', $loads[0].name) } else { $null }
 $vmSize = if ($refVm) { $refVm.hardwareProfile.vmSize } elseif ($p.loadVmSize) { $p.loadVmSize } else { 'Standard_D16s_v5' }
