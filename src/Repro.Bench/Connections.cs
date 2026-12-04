@@ -81,23 +81,26 @@ public static class Connections
         var vms = Math.Max(1, a.Int("load-vm-count", Math.Max(1, Bench.EnvInt("REPRO_LOAD_VM_COUNT"))));
         var maxInFlight = a.Int("max-in-flight", 4000);
         var abortive = a.Bool("abortive-close", true);
-        await using var b = await Bench.StartAsync("H2", a, [new("ratesTotal", string.Join(",", rates)), new("stepSec", stepSec.ToString()), new("loadVmCount", vms.ToString()), new("abortiveClose", abortive.ToString())]).ConfigureAwait(false);
+        var dnsOnce = a.Bool("dns-once", true);
+        await using var b = await Bench.StartAsync("H2", a, [new("ratesTotal", string.Join(",", rates)), new("stepSec", stepSec.ToString()), new("loadVmCount", vms.ToString()), new("abortiveClose", abortive.ToString()), new("dnsOnce", dnsOnce.ToString())]).ConfigureAwait(false);
         var reqId = await RandomReqIdAsync(b).ConfigureAwait(false);
         var probe = new RawProbe(b.Conn) { AbortiveClose = abortive };
+        // Drivers resolve SRV once; per-probe uncached SRV lookups made DocumentDB DNS-bound (~170/s) on day 1.
+        DnsEndPoint? ep = dnsOnce ? await probe.ResolveEndpointAsync(b.Ct).ConfigureAwait(false) : null;
         for (var i = 0; i < rates.Length && !b.Ct.IsCancellationRequested; i++)
         {
             var perVm = rates[i] / (double)vms;
             var phases = PhaseNames.ToDictionary(p => p, _ => new LatencyHistogram());
             var s = await Ramp.OpenLoopAsync(b, perVm, TimeSpan.FromSeconds(stepSec), maxInFlight, async ct =>
             {
-                var r = await probe.RunAsync(Names.Database, Names.Input("aged"), reqId, ct).ConfigureAwait(false);
+                var r = await probe.RunAsync(Names.Database, Names.Input("aged"), reqId, ct, ep).ConfigureAwait(false);
                 if (r.FailedPhase is not null) throw new ProbeFailedException(r.FailedPhase, r.Error);
                 var v = PhasesOf(r.Timings);
                 for (var p = 0; p < PhaseNames.Length; p++) if (v[p] is { } ms) phases[PhaseNames[p]].Record(ms);
                 return HandshakeMs(r.Timings);
             }).ConfigureAwait(false);
             b.Step(s, "newconn-rate", i + 1, maxInFlight, targetRate: perVm, phases: PhaseDict(phases),
-                more: new Dictionary<string, object?> { ["targetRateTotal"] = rates[i], ["achievedPerSec"] = Math.Round(s.Ops / s.Seconds, 1) });
+                more: new Dictionary<string, object?> { ["targetRateTotal"] = rates[i], ["achievedPerSec"] = Math.Round(s.Ops / s.Seconds, 1), ["dnsOnce"] = dnsOnce, ["abortiveClose"] = abortive });
             var achieved = s.Ops / s.Seconds;
             var total = s.Ops + s.Errors;
             if (achieved < perVm * 0.9 || (total > 0 && (double)s.Errors / total > 0.05))

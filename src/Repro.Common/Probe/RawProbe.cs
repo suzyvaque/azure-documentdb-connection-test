@@ -47,6 +47,16 @@ public sealed class RawProbe
         _socketTimeout = socketTimeout ?? TimeSpan.FromSeconds(60);
     }
 
+    /// <summary>Resolves the SRV record once (non-SRV: host:port from the URL). Pass the result as <c>endpoint</c> to skip SRV per probe.</summary>
+    public async Task<DnsEndPoint> ResolveEndpointAsync(CancellationToken ct = default)
+    {
+        if (!_isSrv) return new DnsEndPoint(_host, _port);
+        var lookup = new LookupClient(new LookupClientOptions { UseCache = false, Timeout = _connectTimeout, Retries = 2 });
+        var srv = await lookup.QueryAsync($"_mongodb._tcp.{_host}", QueryType.SRV, cancellationToken: ct).ConfigureAwait(false);
+        var rec = srv.Answers.SrvRecords().OrderBy(r => r.Priority).FirstOrDefault() ?? throw new InvalidOperationException("No SRV record.");
+        return new DnsEndPoint(rec.Target.Value.TrimEnd('.'), rec.Port);
+    }
+
     /// <param name="endpoint">Connect to this host:port instead of the connection string's (e.g. the current replica-set primary).</param>
     /// <param name="hold">Called after a successful first query, before the connection is closed (keeps it open while it runs).</param>
     public async Task<RawProbeResult> RunAsync(string database, string collection, string reqId, CancellationToken ct = default,
@@ -172,7 +182,8 @@ public sealed class RawProbe
         }
         finally
         {
-            if (AbortiveClose && socket is not null) { try { socket.LingerState = new LingerOption(true, 0); } catch { } }
+            // Close(0) sends RST (no TIME_WAIT); LingerState alone is not applied by Dispose.
+            if (AbortiveClose && socket is not null) { try { socket.Close(0); } catch { } }
             try { ssl?.Dispose(); } catch { }
             try { socket?.Dispose(); } catch { }
         }
