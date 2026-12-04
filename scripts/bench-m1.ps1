@@ -38,9 +38,12 @@ $runId = "BENCH-M1-$stamp-" + [guid]::NewGuid().ToString('N').Substring(0, 8)
 $logDir = "L:\repro-logs\$runId"
 New-Item -ItemType Directory -Force $logDir | Out-Null
 $kst = [TimeZoneInfo]::FindSystemTimeZoneById('Korea Standard Time')
+# One writer per file with shared access: the Azure Monitor Agent keeps the files open while it ships them.
+function Open-Shared([string]$Path) { $w = New-Object IO.StreamWriter((New-Object IO.FileStream($Path, 'Append', 'Write', 'ReadWrite')), (New-Object Text.UTF8Encoding $false)); $w.AutoFlush = $true; $w }
+$script:human = Open-Shared "$logDir\BENCH-M1-$vm-$stamp.log"
 function Say([string]$Level, [string]$Msg) {
     $line = '{0} KST [BENCH-M1] [{1}] [{2}] {3}' -f [TimeZoneInfo]::ConvertTimeFromUtc([DateTime]::UtcNow, $kst).ToString('HH:mm:ss.fff'), $vm, $Level, $Msg
-    Add-Content -Encoding UTF8 "$logDir\BENCH-M1-$vm-$stamp.log" $line
+    $script:human.WriteLine($line)
     Write-Host $line
 }
 
@@ -102,6 +105,6 @@ $ev = [ordered]@{
     extra = [ordered]@{ system = 'docdb'; tier = $Tier; ha = 'off'; suite = 'M'; id = 'M1'; runNo = 1; test = 'BENCH-M1'
         name = "M1 mongodump/mongorestore $Collection ($($m.dumpGb) GB, $Workers workers)"; verdict = $verdict; metrics = $m; plan = $null }
 }
-Add-Content -Encoding UTF8 "$logDir\BENCH-M1-$vm-$stamp.jsonl" ($ev | ConvertTo-Json -Depth 5 -Compress)
+$j = Open-Shared "$logDir\BENCH-M1-$vm-$stamp.jsonl"; $j.WriteLine(($ev | ConvertTo-Json -Depth 5 -Compress)); $j.Dispose()
 Say RESULT "=== BENCH-M1 END verdict=$verdict ==="
 if ($verdict -ne 'supported') { exit 1 }
