@@ -235,7 +235,7 @@ function Show-Status {
     $c = Get-ReproCluster -Cfg $cfg -Bench -AllowMissing
     if ($c) { Log ("DocumentDB {0}: tier {1}, HA {2}, {3} shard(s), {4} GB, provisioning {5}, status {6}." -f $c.Name, $c.Tier, $c.HaMode, $c.ShardCount, $c.StorageGb, $c.ProvisioningState, $c.ClusterStatus) }
     else { Log 'No benchmark DocumentDB cluster (deploy-bench.ps1).' 'WARN' }
-    $vms = Get-MongoVms
+    $vms = @(Get-MongoVms)
     $zones = @{}
     foreach ($z in @(Invoke-Az @('vm', 'list', '-g', $rg, '--query', "[?tags.reproRole=='mongo'].{n:name, z:zones[0]}") | Where-Object { $_ })) { $zones[$z.n] = $z.z }
     foreach ($v in $vms) { Log ("{0}: {1}, {2}, zone {3}." -f $v.name, $v.size, $v.powerState, $zones[$v.name]) 'INFO' $v.name }
@@ -291,7 +291,7 @@ try {
         'MongoResize' {
             if (-not $Size -and $Tier -and $script:BenchMongoSizeByTier[$Tier]) { $Size = $script:BenchMongoSizeByTier[$Tier] }
             if (-not $Size) { throw '-Size (or -Tier M40|M50|M60|M80 for the Das_v6 mapping) is required.' }
-            $vms = Get-MongoVms
+            $vms = @(Get-MongoVms)
             if ($vms.Count -eq 0) { throw 'No MongoDB VMs.' }
             $down = @($vms | Where-Object { $_.powerState -ne 'VM running' })
             if ($down) { throw "Not running: $($down.name -join ', '). Run -Action StartOfDay -Size $Size instead." }
@@ -403,7 +403,7 @@ print('BENCHJSON ' + JSON.stringify(out));
         }
 
         'MongoRemoveMembers' {
-            $vms = Get-MongoVms
+            $vms = @(Get-MongoVms)
             if (@($vms.name | Where-Object { $_ -in 'mongo-02', 'mongo-03' }).Count -eq 0) { Log 'mongo-02 / mongo-03 do not exist.'; break }
             $m1 = $vms | Where-Object { $_.name -eq 'mongo-01' }
             if (-not $m1 -or $m1.powerState -ne 'VM running') { throw 'mongo-01 must be running.' }
@@ -512,7 +512,7 @@ print('BENCHJSON ' + JSON.stringify(out));
             if (-not $Tier) { $Tier = 'M50' }
             # Without -Size the MongoDB size follows the tier (Das_v6 mapping); resized while still deallocated.
             if (-not $Size) { $m = $script:BenchMongoSizeByTier[$Tier]; if ($m) { $Size = $m; Log "MongoDB size for $Tier : $Size (Das_v6 mapping)." } }
-            $vms = Get-MongoVms
+            $vms = @(Get-MongoVms)
             $stopped = @($vms | Where-Object { $_.powerState -ne 'VM running' })
             if ($stopped) {
                 $newSize = if ($Size) { $Size } else { $null }
