@@ -31,6 +31,7 @@ public sealed class Bench : IAsyncDisposable
     private Bench(ReproRun run, string system, string tier, string ha, string id, int runNo, string conn)
     {
         Run = run; System = system; Tier = tier; Ha = ha; Id = id; RunNo = runNo; Conn = conn;
+        _driver = new Repro.Common.Driver.DriverEventLogger(run.Log);
     }
 
     /// <summary>Reads the common options (--target --tier --ha --run-no --deadline-kst), checks unused options and writes the header.</summary>
@@ -60,8 +61,13 @@ public sealed class Bench : IAsyncDisposable
 
     public static int EnvInt(string name) => int.TryParse(Environment.GetEnvironmentVariable(name), out var v) ? v : 0;
 
-    /// <summary>Identical client settings for both systems: connection-string options + the "bp" profile, with a sized pool.</summary>
-    public MongoClientSettings Settings(int pool, bool? retryWrites = null, TimeSpan? socketTimeout = null)
+    /// <summary>
+    /// Identical client settings for both systems: connection-string options + the "bp" profile, with a sized pool.
+    /// The server-selection wait queue holds at least <paramref name="maxInFlight"/> (driver default 500 made L1/L2
+    /// fail with MongoWaitQueueFullException), and topology events (server state changes, pool clears, heartbeat
+    /// failures) are logged.
+    /// </summary>
+    public MongoClientSettings Settings(int pool, bool? retryWrites = null, TimeSpan? socketTimeout = null, int maxInFlight = 0)
     {
         var s = ClientProfile.Parse("bp").BuildSettings(Conn);
         s.MaxConnectionPoolSize = Math.Max(1, pool);
@@ -70,10 +76,34 @@ public sealed class Bench : IAsyncDisposable
         s.ApplicationName = "repro-bench";
         if (retryWrites is { } rw) s.RetryWrites = rw;
         if (socketTimeout is { } st) s.SocketTimeout = st;
+        s.ClusterConfigurator = _driver.ConfigureTopology($"{System}-pool{pool}", WaitQueueFor(pool, maxInFlight));
         return s;
     }
 
-    public MongoClient Client(int pool, bool? retryWrites = null, TimeSpan? socketTimeout = null) => new(Settings(pool, retryWrites, socketTimeout));
+    public static int WaitQueueFor(int pool, int maxInFlight) => Math.Max(10_000, Math.Max(2 * pool, 2 * maxInFlight));
+
+    private readonly Repro.Common.Driver.DriverEventLogger _driver;
+
+    public MongoClient Client(int pool, bool? retryWrites = null, TimeSpan? socketTimeout = null, int maxInFlight = 0) =>
+        new(Settings(pool, retryWrites, socketTimeout, maxInFlight));
+
+    /// <summary>ping until it succeeds (max 60 s): the driver has selected the server before a timed step starts.</summary>
+    public async Task WarmAsync(IMongoClient c)
+    {
+        var sw = Stopwatch.StartNew();
+        Exception? last = null;
+        while (sw.Elapsed < TimeSpan.FromSeconds(60) && !Ct.IsCancellationRequested)
+        {
+            try
+            {
+                await c.GetDatabase("admin").RunCommandAsync<BsonDocument>(new BsonDocument("ping", 1), cancellationToken: Ct).ConfigureAwait(false);
+                Log.Info($"Driver ready: ping OK after {sw.Elapsed.TotalMilliseconds:0} ms.");
+                return;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { last = ex; await Task.Delay(1000, Ct).ConfigureAwait(false); }
+        }
+        throw new InvalidOperationException("Server not selectable within 60 s.", last);
+    }
 
     public static IMongoCollection<BsonDocument> Coll(IMongoClient c, string name) => c.GetDatabase(Names.Database).GetCollection<BsonDocument>(name);
 

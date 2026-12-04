@@ -23,3 +23,12 @@ if (Test-Path 'L:\') {
     Add-Content -Encoding UTF8 ('L:\repro-logs\ops\ops-{0}-{1}.log' -f $env:COMPUTERNAME.ToLower(), $kst.ToString('yyyyMMdd-HHmm')) $line
     if (Test-Path $saved) { Rename-Item $saved ('portrange-original.reverted-{0}.json' -f $kst.ToString('yyyyMMdd-HHmmss')) }
 }
+
+$tw = 'L:\repro-logs\ops\timewait-original.json'
+if (Test-Path $tw) {
+    $key = 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters'
+    $o = Get-Content -Raw $tw | ConvertFrom-Json
+    if ($null -eq $o.value) { Remove-ItemProperty $key -Name TcpTimedWaitDelay -ErrorAction SilentlyContinue } else { Set-ItemProperty $key -Name TcpTimedWaitDelay -Type DWord -Value $o.value }
+    Remove-Item $tw
+    Write-Host 'TcpTimedWaitDelay restored (effective after a reboot).'
+}

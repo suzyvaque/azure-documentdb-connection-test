@@ -34,10 +34,22 @@ public static class LongRun
         var holdMin = a.Int("hold-cursor-min", id == "L2" ? 30 : 0);
         var statsEvery = a.Int("stats-every-min", 5);
         await using var b = await Bench.StartAsync(id, a, [new("rate", rate.ToString()), new("durationMin", minutes.ToString()), new("holdCursorMin", holdMin.ToString())], TimeSpan.FromMinutes(minutes + 2)).ConfigureAwait(false);
-        using var c = b.Client(2048);
+        const int maxInFlight = 2048;
+        using var c = b.Client(maxInFlight, maxInFlight: maxInFlight);
         var db = c.GetDatabase(Names.Database);
         var output = db.GetCollection<BsonDocument>(Names.Output("aged"));
+        await b.WarmAsync(c).ConfigureAwait(false);
         var seeded = await b.SeededAsync(c).ConfigureAwait(false);
+        var update = new BsonDocument("$set", new BsonDocument { { "Status", "churn" }, { "Result", new string('c', 220) }, { "UpdatedAt", DateTime.UtcNow } });
+        async Task<double> UpdateOne(CancellationToken ct)
+        {
+            var sw = Stopwatch.StartNew();
+            await output.UpdateOneAsync(new BsonDocument("ReqId", ReqIds.Random(seeded)), update, cancellationToken: ct).ConfigureAwait(false);
+            return sw.Elapsed.TotalMilliseconds;
+        }
+        // Discarded warm-up at the target rate: the pool fills before minute 1 is measured.
+        var warm = await Ramp.OpenLoopAsync(b, rate, TimeSpan.FromSeconds(60), maxInFlight, UpdateOne).ConfigureAwait(false);
+        b.Log.Info($"{id}: warm-up 60 s at {rate:0}/s (not recorded): {warm.OpsPerSec:0}/s, errors {warm.Errors}.");
 
         IAsyncCursor<BsonDocument>? cursor = null;
         Task? keeper = null;
@@ -64,20 +76,14 @@ public static class LongRun
             });
         }
 
-        var update = new BsonDocument("$set", new BsonDocument { { "Status", "churn" }, { "Result", new string('c', 220) }, { "UpdatedAt", DateTime.UtcNow } });
         var started = DateTime.UtcNow;
         for (var minute = 1; minute <= minutes && !b.Ct.IsCancellationRequested; minute++)
         {
-            var s = await Ramp.OpenLoopAsync(b, rate, TimeSpan.FromMinutes(1), 2048, async ct =>
-            {
-                var sw = Stopwatch.StartNew();
-                await output.UpdateOneAsync(new BsonDocument("ReqId", ReqIds.Random(seeded)), update, cancellationToken: ct).ConfigureAwait(false);
-                return sw.Elapsed.TotalMilliseconds;
-            }).ConfigureAwait(false);
+            var s = await Ramp.OpenLoopAsync(b, rate, TimeSpan.FromMinutes(1), maxInFlight, UpdateOne).ConfigureAwait(false);
             var more = new Dictionary<string, object?> { ["cursorHeld"] = holdMin > 0 && (DateTime.UtcNow - started).TotalMinutes < holdMin, ["minute"] = minute };
             if (minute == 1 || minute % statsEvery == 0 || minute == minutes)
                 foreach (var kv in await StorageAsync(db, Names.Output("aged"), b.Ct).ConfigureAwait(false)) more[kv.Key] = kv.Value;
-            b.Step(s, id == "L2" ? "churn-cursor" : "churn", minute, 2048, targetRate: rate, more: more);
+            b.Step(s, id == "L2" ? "churn-cursor" : "churn", minute, maxInFlight, targetRate: rate, more: more);
         }
         stopKeeper.Cancel();
         if (keeper is not null) { try { await keeper.ConfigureAwait(false); } catch { } }

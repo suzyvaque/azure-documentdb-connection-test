@@ -73,4 +73,38 @@ public sealed class DriverEventLogger
 
     private static Dictionary<string, object?>? Srv(ConnectionId id) =>
         id.LongServerValue is { } s ? new Dictionary<string, object?> { ["serverConnId"] = s } : null;
+
+    /// <summary>
+    /// Topology-only subscription for high-rate benchmark clients (no per-connection events): server state / type
+    /// changes (with the heartbeat exception that caused them), connection-pool clears and heartbeat failures, so a
+    /// run shows why the driver marked the server unavailable. Also sets the server-selection wait queue size
+    /// (driver default 500 -> MongoWaitQueueFullException when more operations wait for server selection).
+    /// </summary>
+    public Action<ClusterBuilder> ConfigureTopology(string label, int maxServerSelectionWaitQueueSize) => cb =>
+    {
+        cb.ConfigureCluster(s => s.With(maxServerSelectionWaitQueueSize: maxServerSelectionWaitQueueSize));
+        cb.Subscribe<ServerDescriptionChangedEvent>(e =>
+        {
+            var o = e.OldDescription;
+            var n = e.NewDescription;
+            if (o.State == n.State && o.Type == n.Type) return;
+            var ev = n.HeartbeatException is { } hx
+                ? ReproEvent.FromException("drv.server.changed", hx, connId: label)
+                : new ReproEvent { Phase = "drv.server.changed", Ok = n.State == MongoDB.Driver.Core.Servers.ServerState.Connected, ConnId = label };
+            _log.Event(new ReproEvent
+            {
+                Phase = ev.Phase, Ok = ev.Ok, ConnId = label, ExType = ev.ExType, InnerExType = ev.InnerExType, Message = ev.Message,
+                Extra = new Dictionary<string, object?> { ["from"] = $"{o.State}/{o.Type}", ["to"] = $"{n.State}/{n.Type}" },
+            });
+            _log.Human(n.State == MongoDB.Driver.Core.Servers.ServerState.Connected ? Level.INFO : Level.WARN,
+                $"Driver ({label}): server {o.State}/{o.Type} -> {n.State}/{n.Type}{(n.HeartbeatException is { } x ? $" after {x.GetType().Name}: {Scrub.Text(x.Message)}" : "")}.");
+        });
+        cb.Subscribe<ConnectionPoolClearedEvent>(e =>
+        {
+            _log.Event(new ReproEvent { Phase = "drv.pool.cleared", Ok = false, ConnId = label });
+            _log.Human(Level.WARN, $"Driver ({label}): connection pool cleared.");
+        });
+        cb.Subscribe<ServerHeartbeatFailedEvent>(e =>
+            _log.Event(ReproEvent.FromException("drv.heartbeat.failed", e.Exception, connId: label)));
+    };
 }

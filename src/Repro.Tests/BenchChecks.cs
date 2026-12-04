@@ -85,3 +85,22 @@ public class BenchChecks
         Assert.Throws<ArgumentException>(() => ConnectionSource.SecretFor("atlas"));
     }
 }
+
+public class BenchClientLimitChecks
+{
+    [Theory]
+    [InlineData("skipped:maxInFlight", true)]
+    [InlineData("MongoWaitQueueFullException", true)]
+    [InlineData("TCP:SocketException:AddressAlreadyInUse", true)]
+    [InlineData("TimeoutException:checkout", true)]
+    [InlineData("MongoExecutionTimeoutException", false)]
+    [InlineData("TLS:IOException", false)]
+    public void Client_side_error_keys(string key, bool client) => Assert.Equal(client, Repro.Bench.Connections.ClientSide(key));
+
+    [Fact]
+    public void Selection_wait_queue_is_never_below_in_flight()
+    {
+        Assert.Equal(10_000, Repro.Bench.Bench.WaitQueueFor(64, 0));
+        Assert.True(Repro.Bench.Bench.WaitQueueFor(2048, 16_000) >= 16_000);
+    }
+}

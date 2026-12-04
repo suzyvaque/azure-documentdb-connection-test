@@ -79,7 +79,8 @@ public static class Connections
         var stepSec = a.Int("step-sec", 120);
         var pauseSec = a.Int("pause-sec", 30);
         var vms = Math.Max(1, a.Int("load-vm-count", Math.Max(1, Bench.EnvInt("REPRO_LOAD_VM_COUNT"))));
-        var maxInFlight = a.Int("max-in-flight", 4000);
+        var maxInFlight = a.Int("max-in-flight", 16000);
+        var minVmsHigh = a.Int("min-vms-from-1200", 2);
         var abortive = a.Bool("abortive-close", true);
         var dnsOnce = a.Bool("dns-once", true);
         await using var b = await Bench.StartAsync("H2", a, [new("ratesTotal", string.Join(",", rates)), new("stepSec", stepSec.ToString()), new("loadVmCount", vms.ToString()), new("abortiveClose", abortive.ToString()), new("dnsOnce", dnsOnce.ToString())]).ConfigureAwait(false);
@@ -89,6 +90,11 @@ public static class Connections
         DnsEndPoint? ep = dnsOnce ? await probe.ResolveEndpointAsync(b.Ct).ConfigureAwait(false) : null;
         for (var i = 0; i < rates.Length && !b.Ct.IsCancellationRequested; i++)
         {
+            if (rates[i] >= 1200 && vms < minVmsHigh)
+            {
+                b.Log.Warn($"H2: skipping {rates[i]}/s and above: needs at least {minVmsHigh} load VMs (running on {vms}); one VM is the client limit there.");
+                break;
+            }
             var perVm = rates[i] / (double)vms;
             var phases = PhaseNames.ToDictionary(p => p, _ => new LatencyHistogram());
             var s = await Ramp.OpenLoopAsync(b, perVm, TimeSpan.FromSeconds(stepSec), maxInFlight, async ct =>
@@ -99,13 +105,20 @@ public static class Connections
                 for (var p = 0; p < PhaseNames.Length; p++) if (v[p] is { } ms) phases[PhaseNames[p]].Record(ms);
                 return HandshakeMs(r.Timings);
             }).ConfigureAwait(false);
-            b.Step(s, "newconn-rate", i + 1, maxInFlight, targetRate: perVm, phases: PhaseDict(phases),
-                more: new Dictionary<string, object?> { ["targetRateTotal"] = rates[i], ["achievedPerSec"] = Math.Round(s.Ops / s.Seconds, 1), ["dnsOnce"] = dnsOnce, ["abortiveClose"] = abortive });
-            var achieved = s.Ops / s.Seconds;
             var total = s.Ops + s.Errors;
+            var skipped = s.ErrorsByType.TryGetValue("skipped:maxInFlight", out var sk) ? sk : 0;
+            var clientErrors = s.ErrorsByType.Where(kv => ClientSide(kv.Key)).Sum(kv => kv.Value);
+            var clientBound = total > 0 && ((double)skipped / total > 0.01 || clientErrors > 0);
+            b.Step(s, "newconn-rate", i + 1, maxInFlight, targetRate: perVm, phases: PhaseDict(phases),
+                more: new Dictionary<string, object?>
+                {
+                    ["targetRateTotal"] = rates[i], ["achievedPerSec"] = Math.Round(s.Ops / s.Seconds, 1), ["dnsOnce"] = dnsOnce, ["abortiveClose"] = abortive,
+                    ["skippedPct"] = total > 0 ? Math.Round(100.0 * skipped / total, 2) : 0, ["clientErrors"] = clientErrors, ["clientBound"] = clientBound,
+                });
+            var achieved = s.Ops / s.Seconds;
             if (achieved < perVm * 0.9 || (total > 0 && (double)s.Errors / total > 0.05))
             {
-                b.Log.Info($"H2: stops after {rates[i]}/s total: achieved {achieved:0.0}/s of {perVm:0.0}/s on this VM, errors {s.Errors}.");
+                b.Log.Info($"H2: stops after {rates[i]}/s total: achieved {achieved:0.0}/s of {perVm:0.0}/s on this VM, errors {s.Errors}{(clientBound ? " - CLIENT-BOUND (skipped > 1 % or client-side errors): not a server limit" : "")}.");
                 break;
             }
             if (i < rates.Length - 1) { try { await Task.Delay(TimeSpan.FromSeconds(pauseSec), b.Ct).ConfigureAwait(false); } catch (OperationCanceledException) { break; } }
@@ -115,6 +128,12 @@ public static class Connections
     }
 
     // ------------------------------------------------------------------ H3
+    /// <summary>Error keys caused by the client harness, not the server (report splits on the same rule).</summary>
+    public static bool ClientSide(string key) =>
+        key.StartsWith("skipped:", StringComparison.Ordinal) || key.Contains("MongoWaitQueueFullException", StringComparison.Ordinal)
+        || key.Contains("SocketException:AddressAlreadyInUse", StringComparison.Ordinal) || key.Contains("SocketException:NoBufferSpaceAvailable", StringComparison.Ordinal)
+        || key.Contains("TimeoutException:checkout", StringComparison.Ordinal);
+
     public static async Task<int> H3Async(Args a)
     {
         var stepTotal = a.Int("step", 2000);
@@ -177,10 +196,12 @@ public static class Connections
                 var ping = await PingSampleAsync(held.Values.ToArray(), 100, b.Ct).ConfigureAwait(false);
                 var server = await ServerStatusAsync(admin, b.Ct).ConfigureAwait(false);
                 var s = opens.Summarize(start, DateTime.UtcNow, cpu.Percent());
+                var h3ClientErrors = s.ErrorsByType.Where(kv => ClientSide(kv.Key) || kv.Key.Contains("AddressAlreadyInUse", StringComparison.Ordinal)).Sum(kv => kv.Value);
                 var more = new Dictionary<string, object?>
                 {
                     ["heldTarget"] = perVm, ["heldNow"] = held.Count, ["heldTargetTotal"] = target, ["pingOk"] = ping.Ok, ["pingFailed"] = ping.Failed,
                     ["serverConnections"] = server.Connections, ["serverResidentMb"] = server.ResidentMb, ["serverStatus"] = server.Note,
+                    ["clientErrors"] = h3ClientErrors, ["clientBound"] = h3ClientErrors > 0,
                 };
                 b.Step(s with { Ops = held.Count }, "held", target / stepTotal, held.Count, more: more);
                 var failRate = toOpen > 0 ? (double)s.Errors / toOpen : 0;
