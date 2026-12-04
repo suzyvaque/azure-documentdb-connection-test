@@ -172,32 +172,7 @@ foreach ($d in $state.Disks) {
 Write-OpsLog -Message ("Benchmark: cluster {0} ({1}, HA {2}, {3}); MongoDB {4}." -f $state.Cluster.Name, $state.Cluster.Tier, $state.Cluster.HaMode, $state.Cluster.ClusterStatus, (($state.MongoVms | ForEach-Object { "$($_.name) $($_.size) $($_.powerState)" }) -join '; '))
 
 # Lab CA -> LocalMachine\Root on the Windows client VMs (read from Key Vault on the VM with its managed identity).
-$caScript = @'
-$ErrorActionPreference = 'Stop'
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$kv = [Environment]::GetEnvironmentVariable('REPRO_KV_NAME', 'Machine')
-if (-not $kv) { 'CA-FAIL REPRO_KV_NAME is not set on this VM'; exit 0 }
-$pem = $null
-for ($i = 0; $i -lt 12 -and -not $pem; $i++) {
-    try {
-        $tok = (Invoke-RestMethod -Headers @{ Metadata = 'true' } -Uri 'http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https%3A%2F%2Fvault.azure.net').access_token
-        $pem = (Invoke-RestMethod -Headers @{ Authorization = "Bearer $tok" } -Uri "https://$kv.vault.azure.net/secrets/bench-mongo-tls-ca?api-version=7.4").value
-    }
-    catch { $err = $_.Exception.Message; Start-Sleep -Seconds 10 }
-}
-if (-not $pem) { "CA-FAIL Key Vault read: $err"; exit 0 }
-$der = [Convert]::FromBase64String((($pem -replace '-----(BEGIN|END) CERTIFICATE-----', '') -replace '\s', ''))
-$cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 -ArgumentList (, $der)
-$store = New-Object System.Security.Cryptography.X509Certificates.X509Store -ArgumentList 'Root', 'LocalMachine'
-$store.Open('ReadWrite')
-try {
-    $old = @($store.Certificates | Where-Object { $_.Subject -eq $cert.Subject -and $_.Thumbprint -ne $cert.Thumbprint })
-    foreach ($o in $old) { $store.Remove($o) }
-    if (-not @($store.Certificates | Where-Object { $_.Thumbprint -eq $cert.Thumbprint })) { $store.Add($cert) }
-}
-finally { $store.Close() }
-"CA-OK thumbprint=$($cert.Thumbprint) notAfter=$($cert.NotAfter.ToString('yyyy-MM-dd')) replaced=$($old.Count)"
-'@
+$caScript = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'install-lab-ca.ps1'))
 $win = @(Get-ReproWindowsVms -Cfg $cfg)
 $winRunning = @($win | Where-Object { $_.powerState -eq 'VM running' })
 foreach ($w in @($win | Where-Object { $_.powerState -ne 'VM running' })) { Write-OpsLog -Level WARN -Message "$($w.name) is $($w.powerState): lab CA not installed; rerun deploy-bench.ps1 after resume.ps1." }
