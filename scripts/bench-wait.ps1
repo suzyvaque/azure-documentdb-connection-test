@@ -25,7 +25,7 @@ $cfg = Import-ReproEnv
 Set-ReproContext -Cfg $cfg
 
 $pending = @{}
-foreach ($j in ($Jobs -join ',').Split(',', [StringSplitOptions]::RemoveEmptyEntries)) { $vm, $name = $j.Trim().Split('=', 2); $pending[$name] = $vm }
+foreach ($j in ($Jobs -join ',').Split(',', [StringSplitOptions]::RemoveEmptyEntries)) { $vm, $name = $j.Trim().Split('=', 2); $pending["$vm/$name"] = @($vm, $name) }
 $deadline = (Get-Date).AddMinutes($MaxMinutes)
 $fails = 0
 $reason = 'all jobs done'
@@ -34,11 +34,12 @@ while ($pending.Count -gt 0) {
     if ((Get-Date) -gt $deadline) { $reason = "time budget $MaxMinutes min exceeded"; break }
     if ($fails -ge $MaxPollFailures) { $reason = "$fails consecutive poll failures"; break }
     Start-Sleep -Seconds $PollSec
-    foreach ($name in @($pending.Keys)) {
-        $out = (& "$PSScriptRoot\start-vm-job.ps1" -VmName $pending[$name] -Name $name -State *>&1 | ForEach-Object { "$_" }) -join "`n"
-        if ($out -notmatch 'task: (\w+)') { $fails++; Write-OpsLog -Level WARN -Message "Poll of $name failed ($fails in a row)."; continue }
+    foreach ($key in @($pending.Keys)) {
+        $vmName, $name = $pending[$key]
+        $out = (& "$PSScriptRoot\start-vm-job.ps1" -VmName $vmName -Name $name -State *>&1 | ForEach-Object { "$_" }) -join "`n"
+        if ($out -notmatch 'task: (\w+)') { $fails++; Write-OpsLog -Level WARN -Message "Poll of $key failed ($fails in a row)."; continue }
         $fails = 0
-        if ($Matches[1] -eq 'Ready') { Write-OpsLog -Message "$name finished."; $pending.Remove($name) }
+        if ($Matches[1] -eq 'Ready') { Write-OpsLog -Message "$key finished."; $pending.Remove($key) }
     }
 }
 if ($pending.Count -gt 0) { Write-OpsLog -Level WARN -Message "Stopped waiting: $reason; not confirmed finished: $(($pending.Keys | Sort-Object) -join ', ')." }
