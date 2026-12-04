@@ -193,7 +193,7 @@ function Invoke-VmScript {
 function Invoke-VmScriptParallel {
     <# Runs the same script on several VMs in parallel (PowerShell jobs). Returns @{vm=stdout}.
        The script goes through a temp file (@file): multi-line args break through az.cmd. #>
-    param([hashtable]$Cfg, [string[]]$VmNames, [string]$Script)
+    param([hashtable]$Cfg, [string[]]$VmNames, [string]$Script, [int]$TimeoutSec = 360)
     $tmp = [IO.Path]::GetTempFileName()
     [IO.File]::WriteAllText($tmp, $Script, (New-Object Text.UTF8Encoding $false))
     try {
@@ -208,7 +208,9 @@ function Invoke-VmScriptParallel {
             }
         }
         $res = @{}
-        foreach ($j in ($jobs | Wait-Job | Receive-Job)) { $res[$j.vm] = $j.out }
+        # Hard timeout: a hung run-command must not block the caller (day 3: single calls hung for 1.5-2.5 h).
+        $null = $jobs | Wait-Job -Timeout $TimeoutSec
+        foreach ($j in $jobs) { if ($j.State -eq 'Completed') { $o = Receive-Job $j; $res[$o.vm] = $o.out } else { Stop-Job $j; $res[$VmNames[[array]::IndexOf($jobs, $j)]] = "RUNCOMMAND-TIMEOUT after $TimeoutSec s" } }
         $jobs | Remove-Job -Force
         return $res
     }
@@ -224,7 +226,7 @@ function Invoke-LinuxVmScript {
 function Invoke-LinuxVmScriptParallel {
     <# Runs the same bash script on several Linux VMs in parallel (PowerShell jobs). Returns @{vm=output}.
        Same @file pattern as Invoke-VmScriptParallel; line endings are normalised to LF for bash. #>
-    param([hashtable]$Cfg, [string[]]$VmNames, [string]$Script)
+    param([hashtable]$Cfg, [string[]]$VmNames, [string]$Script, [int]$TimeoutSec = 360)
     $tmp = [IO.Path]::GetTempFileName()
     [IO.File]::WriteAllText($tmp, ($Script -replace "`r`n", "`n"), (New-Object Text.UTF8Encoding $false))
     try {
@@ -245,7 +247,9 @@ function Invoke-LinuxVmScriptParallel {
             }
         }
         $res = @{}
-        foreach ($j in ($jobs | Wait-Job | Receive-Job)) { $res[$j.vm] = $j.out }
+        # Hard timeout: a hung run-command must not block the caller (day 3: single calls hung for 1.5-2.5 h).
+        $null = $jobs | Wait-Job -Timeout $TimeoutSec
+        foreach ($j in $jobs) { if ($j.State -eq 'Completed') { $o = Receive-Job $j; $res[$o.vm] = $o.out } else { Stop-Job $j; $res[$VmNames[[array]::IndexOf($jobs, $j)]] = "RUNCOMMAND-TIMEOUT after $TimeoutSec s" } }
         $jobs | Remove-Job -Force
         return $res
     }

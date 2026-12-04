@@ -44,8 +44,12 @@ $body = @"
 foreach (`$k in 'REPRO_KV_NAME', 'REPRO_VM_ROLE', 'REPRO_LOG_ROOT') { Set-Item "env:`$k" ([Environment]::GetEnvironmentVariable(`$k, 'Machine')) }
 `$env:DOTNET_CLI_HOME = 'C:\repro-setup\dotnet-home'; `$env:NUGET_PACKAGES = 'C:\repro-setup\nuget'
 Set-Location C:\repro
+function JobMark(`$m) { `$k=[TimeZoneInfo]::ConvertTimeFromUtc([DateTime]::UtcNow,[TimeZoneInfo]::FindSystemTimeZoneById('Korea Standard Time')); New-Item -ItemType Directory -Force 'L:\repro-logs\jobs' | Out-Null; `$line = '{0} KST [JOB] [{1}] [RESULT] {2}' -f `$k.ToString('HH:mm:ss.fff'), `$env:COMPUTERNAME.ToLower(), `$m; for (`$i = 0; `$i -lt 10; `$i++) { try { `$w = New-Object IO.StreamWriter((New-Object IO.FileStream(('L:\repro-logs\jobs\job-' + `$env:COMPUTERNAME.ToLower() + '.log'), 'Append', 'Write', 'ReadWrite'))); `$w.WriteLine(`$line); `$w.Dispose(); break } catch { Start-Sleep -Milliseconds 500 } } }
+JobMark 'JOB-START $Name'
 & { $Command } *>&1 | ForEach-Object { "`$_" } | Out-File -Encoding utf8 -Append 'C:\repro-jobs\$Name.log'
-"exit=`$LASTEXITCODE" | Out-File -Encoding utf8 -Append 'C:\repro-jobs\$Name.log'
+`$rc = `$LASTEXITCODE
+"exit=`$rc" | Out-File -Encoding utf8 -Append 'C:\repro-jobs\$Name.log'
+JobMark "JOB-DONE $Name exit=`$rc"
 "@
 $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($body))
 $s = @"
