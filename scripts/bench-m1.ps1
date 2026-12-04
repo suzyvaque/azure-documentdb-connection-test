@@ -43,13 +43,12 @@ function Say([string]$Level, [string]$Msg) {
     Write-Host $line
 }
 
-# Tools
-$tools = "C:\repro-setup\mongodb-database-tools-$ToolsVersion"
+# Tools (used in place: renaming the freshly extracted folder can be denied while Defender scans it)
+$tools = "C:\repro-setup\mongodb-database-tools-windows-x86_64-$ToolsVersion"
 if (-not (Test-Path "$tools\bin\mongorestore.exe")) {
     $zip = "$env:TEMP\mdbtools.zip"
     Invoke-WebRequest -UseBasicParsing "https://fastdl.mongodb.org/tools/db/mongodb-database-tools-windows-x86_64-$ToolsVersion.zip" -OutFile $zip
     Expand-Archive -Force $zip C:\repro-setup
-    Move-Item -Force "C:\repro-setup\mongodb-database-tools-windows-x86_64-$ToolsVersion" $tools
     Remove-Item $zip
 }
 $dumpDir = 'D:\m1-dump'
@@ -100,3 +99,4 @@ $ev = [ordered]@{
 }
 Add-Content -Encoding UTF8 "$logDir\BENCH-M1-$vm-$stamp.jsonl" ($ev | ConvertTo-Json -Depth 5 -Compress)
 Say RESULT "=== BENCH-M1 END verdict=$verdict ==="
+if ($verdict -ne 'supported') { exit 1 }
