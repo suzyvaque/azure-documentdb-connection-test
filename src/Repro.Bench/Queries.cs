@@ -225,7 +225,8 @@ public static class Queries
 
     private static object? Returned(BsonDocument r)
     {
-        if (r.TryGetValue("cursor", out var c) && c.IsBsonDocument && c["firstBatch"] is BsonArray fb) return fb.Count;
+        if (r.TryGetValue("cursor", out var c) && c.IsBsonDocument && c["firstBatch"] is BsonArray fb)
+            return fb.Count == 1 && fb[0].IsBsonDocument && fb[0].AsBsonDocument.TryGetValue("n", out var n1) && n1.IsNumeric ? n1.ToInt64() : fb.Count;
         if (r.TryGetValue("n", out var n)) return n.ToInt64();
         if (r.TryGetValue("values", out var v) && v.IsBsonArray) return v.AsBsonArray.Count;
         return null;
