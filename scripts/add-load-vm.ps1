@@ -13,7 +13,9 @@
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    [ValidateRange(1, 8)][int]$Count = 1
+    [ValidateRange(1, 8)][int]$Count = 1,
+    # Capability benchmark: keep the new VMs running even though the 2-shard lab is paused.
+    [switch]$KeepRunning
 )
 
 . "$PSScriptRoot\common.ps1"
@@ -38,7 +40,7 @@ $secrets = Get-ReproSecrets
 
 $subnetId = (Invoke-Az @('network', 'vnet', 'subnet', 'show', '-g', $rg, '--vnet-name', 'vnet-repro', '-n', 'snet-client')).id
 $kv = @(Invoke-Az @('keyvault', 'list', '-g', $rg, '--query', '[].{name:name,id:id}'))[0]
-$dcrIds = @(Invoke-Az @('resource', 'list', '-g', $rg, '--resource-type', 'Microsoft.Insights/dataCollectionRules', '--query', "[?starts_with(name,'dcr-repro-')].id"))
+$dcrIds = @(Invoke-Az @('resource', 'list', '-g', $rg, '--resource-type', 'Microsoft.Insights/dataCollectionRules') | Where-Object { $_.name -like 'dcr-repro-*' } | ForEach-Object { $_.id })
 $branch = if ($p.repoBranch) { $p.repoBranch } else { 'test' }
 $repoUrl = if ($p.repoUrl) { $p.repoUrl } else { 'https://github.com/suzyvaque/azure-documentdb-connection-test' }
 $setupUrl = if ($p.setupScriptUrl) { $p.setupScriptUrl } else { "https://raw.githubusercontent.com/suzyvaque/azure-documentdb-connection-test/$branch/scripts/vm-setup.ps1" }
@@ -152,7 +154,7 @@ foreach ($n in $newNames) {
     }
 }
 
-if ($paused) {
+if ($paused -and -not $KeepRunning) {
     az vm deallocate --ids (@($newNames | ForEach-Object { (Invoke-Az @('vm', 'show', '-g', $rg, '-n', $_)).id })) --no-wait --only-show-errors
     Wait-VmPowerState -Cfg $cfg -Names $newNames -State 'VM deallocated'
     Write-OpsLog -Level WARN -Message 'The lab is paused: new VM(s) deallocated. Run scripts/resume.ps1 before testing.'
@@ -160,4 +162,4 @@ if ($paused) {
 
 $total = @(Get-ReproVms -Cfg $cfg | Where-Object { $_.name -like 'vm-load-*' }).Count
 Write-OpsLog -Level $(if ($allOk) { 'RESULT' } else { 'FAIL' }) -Message ("Added {0} load VM(s); loadVmCount is now {1}. Checklist: {2}. Record loadVmCount={1} in the run header of new runs." -f $Count, $total, $(if ($allOk) { 'all OK' } else { 'FAILURES above' }))
-if (-not $paused) { Send-OpsLogToVms -Cfg $cfg -VmNames $newNames -ScriptName 'add-load-vm' }
+if (-not $paused -or $KeepRunning) { Send-OpsLogToVms -Cfg $cfg -VmNames $newNames -ScriptName 'add-load-vm' }
