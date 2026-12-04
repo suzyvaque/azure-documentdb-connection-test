@@ -25,7 +25,7 @@ $cfg = Import-ReproEnv
 Set-ReproContext -Cfg $cfg
 
 $pending = @{}
-foreach ($j in $Jobs) { $vm, $name = $j.Split('=', 2); $pending[$name] = $vm }
+foreach ($j in ($Jobs -join ',').Split(',', [StringSplitOptions]::RemoveEmptyEntries)) { $vm, $name = $j.Trim().Split('=', 2); $pending[$name] = $vm }
 $deadline = (Get-Date).AddMinutes($MaxMinutes)
 $fails = 0
 $reason = 'all jobs done'
