@@ -20,6 +20,7 @@ param(
     [int]$Workers = 16,
     [string]$ToolsVersion = '100.10.0',
     [string]$Tier = 'M50',
+    [string]$DumpDir = 'L:\m1-dump',
     [switch]$Keep
 )
 $ErrorActionPreference = 'Stop'
@@ -51,9 +52,10 @@ if (-not (Test-Path "$tools\bin\mongorestore.exe")) {
     Expand-Archive -Force $zip C:\repro-setup
     Remove-Item $zip
 }
-$dumpDir = 'D:\m1-dump'
-$free = (Get-PSDrive D).Free / 1GB
-if ($free -lt 25) { throw ("D: has only {0:N0} GB free (need 25)." -f $free) }
+$dumpDir = $DumpDir
+$drive = $DumpDir.Substring(0, 1)
+$free = (Get-PSDrive $drive).Free / 1GB
+if ($free -lt 25) { throw ("{0}: has only {1:N0} GB free (need 25)." -f $drive, $free) }
 Remove-Item -Recurse -Force $dumpDir -ErrorAction SilentlyContinue
 
 $src = Get-KvSecret 'bench-mongo-conn'
