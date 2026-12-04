@@ -122,6 +122,15 @@ Unbounded collection scans and full `_id` walks on ~250 GB: with a client `maxTi
 at 150 s (`MongoExecutionTimeoutException`). So DocumentDB honours `maxTimeMS` above its 120 s default (default
 verified in T5). MongoDB has no default limit: without `maxTimeMS` such a query runs until it finishes.
 
+## F10. `count` / `estimatedDocumentCount` are estimates on DocumentDB
+
+On `calc_input_aged` (5,300,000 documents, verified by an aggregation `$group` count on both systems), DocumentDB's
+`count` command without a filter, `estimatedDocumentCount` and `collStats.count` returned **4,652,666 (12 % low)**,
+answered in ~30 ms from metadata. MongoDB's estimate returns the exact number. The exact aggregation count took
+0.3 s on DocumentDB (parallel scan) and didn't finish within 150 s on MongoDB (cold collection scan of ~250 GB).
+**Guidance:** don't use `estimatedDocumentCount` for reconciliation after a migration on DocumentDB; use
+`countDocuments({})`.
+
 ## Open / next
 
 - Q2–Q5, Q7, Q8, Q10, Q11, Q15 (aggregation memory, index build under load, transactions, compatibility list) are
