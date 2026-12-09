@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Azure DocumentDB 테스트 종합 요약 · MongoDB 8.0 비교 (2026-12-09)</title>
+<style>
+  :root { --ok:#1a7f37; --est:#9a6700; --na:#6e7781; --bad:#cf222e; --bg:#f6f8fa; --bd:#d0d7de; }
+  body { font-family: "Segoe UI", "Malgun Gothic", sans-serif; margin: 0 auto; max-width: 1180px; padding: 24px; color:#1f2328; line-height:1.55; }
+  h1 { font-size: 1.6em; margin-bottom: 4px; }
+  h2 { border-bottom: 2px solid var(--bd); padding-bottom: 4px; margin-top: 40px; }
+  h3 { margin-top: 26px; }
+  .sub { color:#57606a; margin-top:0; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0 18px; font-size: .92em; }
+  th, td { border: 1px solid var(--bd); padding: 6px 8px; vertical-align: top; text-align: left; }
+  th { background: var(--bg); }
+  td.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .b { display:inline-block; padding: 1px 7px; border-radius: 10px; font-size: .8em; font-weight: 600; white-space: nowrap; color:#fff; }
+  .b.ok { background: var(--ok); }
+  .b.ok1 { background: #4c9a5f; }
+  .b.est { background: var(--est); }
+  .b.na { background: var(--na); }
+  .b.bad { background: var(--bad); }
+  .win-d { color:#0550ae; font-weight:600; }
+  .win-m { color:#8250df; font-weight:600; }
+  .box { background: var(--bg); border: 1px solid var(--bd); border-radius: 6px; padding: 10px 14px; margin: 12px 0; }
+  .warn { background:#fff8c5; border-color:#d4a72c; }
+  code { background:#eff1f3; padding: 0 4px; border-radius: 4px; font-size: .9em; }
+  small, .muted { color:#57606a; }
+  ul { margin-top: 4px; }
+  table.wide { font-size: .84em; }
+  table.wide td:nth-child(6), table.wide td:nth-child(7) { min-width: 230px; }
+  nav a { margin-right: 14px; }
+</style>
+</head>
+<body>
+
+<h1>Azure DocumentDB 테스트 종합 요약 · MongoDB 8.0 비교</h1>
+<p class="sub">작성 2026-12-09 · 근거: <code>results/bench/bench-20261203.json</code>, <code>bench-20261204.json</code>, <code>annotations.json</code>,
+<code>results/raw/bench-ops/*.log</code>, <code>results/2026-12-01-wus2-day1.md</code>, <code>docs/documentdb-capabilities.md</code>, <code>docs/query-engine-findings.md</code>.
+수치는 <code>scripts/bench_report.py</code>와 같은 집계 규칙(annotation 제외, client-bound 단계 제외, 반복 run 평균)으로 다시 계산.</p>
+
+<nav><a href="#legend">판정 기준</a><a href="#s1">1. 수행 내용</a><a href="#s2">2. 고객 이슈 재현 (Day 1)</a><a href="#s3">3. 성능 비교 (H/L/M/S)</a><a href="#s4">4. 내부 동작 차이</a><a href="#s5">5. 쿼리 플래너 차이</a><a href="#s6">6. 한계 · 미수행</a></nav>
+
+<div class="box" id="legend">
+<b>판정 표기</b><br>
+<span class="b ok">확정</span> 측정값으로 직접 확인, 반복 측정 또는 여러 쿼리/티어에서 같은 패턴 ·
+<span class="b ok1">확정(단일)</span> 측정값으로 확인했으나 1회 run · 
+<span class="b est">추정</span> 측정값과 일치하는 해석이지만 원인을 직접 관측하지 못함 (공개 아키텍처 정보 · 산술 근거 기반) ·
+<span class="b na">판정 불가</span> 데이터 부족 또는 지표의 검출력 부족<br>
+<small>비교 원칙: 같은 vCPU/RAM(M50 = 8 vCore/32 GiB vs D8as_v6), 같은 클라이언트 VM·코드·드라이버(MongoDB.Driver 3.11.1), 연결 문자열만 다름. HA off. 차이 5 % 미만 = "차이 없음", ms 단위 2배 미만 쿼리 차이 = 노이즈로 간주. 리전 West US 2.</small>
+</div>
+
+<h2 id="s1">1. 지금까지 수행한 테스트</h2>
+<table>
+<tr><th>기간</th><th>환경</th><th>테스트</th><th>목적</th><th>상태</th></tr>
+<tr><td>12-01 ~ 12-02</td><td>DocumentDB M80, 2 shard, HA on, PE<br>클라이언트 D4s_v5 / D16s_v5</td><td>T0 (로깅 오버헤드 대조), T1/T1b (idle drop), T2 (연결 누적), T3 (컬렉션 aging 463 GB / 1억 ops), T4 (신규 연결 폭주), T5 (쿼리 shape vs 비용), T7 (update 상한)</td><td>고객 408 / code 50 · 연결 오류 재현과 원인 규명</td><td>완료</td></tr>
+<tr><td>12-03</td><td>DocumentDB M50 1 shard HA off vs MongoDB 8.0 단일노드 RS (D8as_v6, Premium SSD v2 15,200 IOPS/360 MB/s)</td><td>Q suite (Q1–Q6, Q9, Q12–Q14, Q16), L3, H1–H9 run 1</td><td>쿼리 엔진 · 처리량 head-to-head</td><td>완료 (Day-1 H2는 client-bound로 대체됨)</td></tr>
+<tr><td>12-04</td><td>M50 → M60 → M80 (HA off), MongoDB D8 → D16 → D32 + 디스크 성능 상향</td><td>H2/H5/H6/H7 반복, L1/L2 (60분 churn), Q7/Q8, M1 (dump/restore), S1 (스케일 중 연속성 프로브)</td><td>티어별 스케일링, 장시간 저장 동작, 마이그레이션</td><td>완료 (일부 run invalid → annotation)</td></tr>
+<tr><td>미수행</td><td colspan="2">A suite (HA on/off, failover, 읽기 replica), S3–S6 (HA 전환, HA on 롤링 스케일), Q10 (부하 중 인덱스 빌드), Q11 (트랜잭션 / 커서 한도), Q15 (호환성 목록), M2 (change stream)</td><td colspan="2">다음 세션</td></tr>
+</table>
+
+<div class="box warn"><b>무효 처리된 run (annotations.json)</b>
+<ul>
+<li>MongoDB M50 H6 insert: 32 in-flight에서 데이터 디스크 쓰기 대역폭 100 % (350 MB/s, 설정 한도 360 MB/s) → MongoDB 한계가 아닌 디스크 구성 한계. 비율 계산 제외.</li>
+<li>Day-1 H2 (양쪽): 클라이언트 한계(DocumentDB는 연결마다 SRV 미캐시 조회, MongoDB는 TIME_WAIT 포트 고갈) → 12-04 run으로 대체.</li>
+<li>DocumentDB M60 H6 insert / H7 run 1: 2-VM insert ramp가 512 GB를 채워(57 % → 99.8 %) <b>read-only 전환</b> (NotWritablePrimary 12,550 / 31,528건). harness 수정 후 재실행.</li>
+<li>MongoDB M60 H2–H7 run 1: 두 load VM 시작이 38분 어긋나 "2-VM" 단계가 실제로 1 VM씩 실행 → 재실행.</li>
+</ul></div>
+
+<h2 id="s2">2. 고객 이슈 재현 결과 (M80, Day 1~2)</h2>
+<table>
+<tr><th>가설</th><th>결과</th><th>근거 데이터</th><th>판정</th></tr>
+<tr><td>408 / code 50 원인 = 쿼리 shape</td><td><code>ReqId</code> 인덱스 <b>walk</b> (범위/prefix) 쿼리가 서버 120 s 한도에서 취소됨. exact 매치로 바꾸면 해결.</td><td>T5: prefix walk ~1/4096 p50 2,289 ms → exact 4.1 ms (≈560×), 동시 16개 처리량 5.8 → 4,928 q/s (≈850×). 463 GB에서 collection scan · 전체 <code>_id</code> walk는 120.0 / 120.1 s에 <code>MongoExecutionTimeoutException</code></td><td><span class="b ok">확정</span></td></tr>
+<tr><td>서버 기본 시간 한도</td><td>120 s (클라이언트 <code>maxTimeMS</code> 없이도 적용), <code>maxTimeMS</code> 150 s 지정 시 150 s까지 허용</td><td>T5 120.0 s, Q9 150,005 ms</td><td><span class="b ok">확정</span></td></tr>
+<tr><td>H1 연결 누적</td><td><b>조건부 재현</b>: 클라이언트별 설정이 <i>다를 때만</i> 누적. 3.11.1 <code>Dispose()</code>는 cluster를 해제하지 않음.</td><td>T2 unique: 2분 7초 만에 포트 103 %, ESTABLISHED 2,045 → <code>SocketException</code>. shared: 470,565 task, 0 오류, ~114 소켓</td><td><span class="b ok">확정</span> (드라이버 소스 + 단위 테스트 + 측정)</td></tr>
+<tr><td>H2 idle 연결 drop (PE 경로)</td><td>미재현 (≤ 15분 idle 동일 연결 재사용 OK, 이후는 드라이버가 먼저 교체)</td><td>T1 54회, T1b 27회, 0 실패</td><td><span class="b ok">확정</span> (≤ 15분 범위) / 30분 이상 경로 idle은 <span class="b na">판정 불가</span></td></tr>
+<tr><td>H3 컬렉션 aging 성능 저하</td><td>미재현</td><td>1.8 → 463 GB, 1억 ops: aged/fresh p99 비 0.78–1.34, 추세 없음, 408 0건</td><td><span class="b ok">확정</span></td></tr>
+<tr><td>신규 연결 처리 용량</td><td>300 연결/s (고객 피크 ~165/s의 1.8×)에서도 서버 CPU 4.6 %, 한계 미도달</td><td>T4 62,592 연결 중 실패 4건 (모두 클라이언트 DNS)</td><td><span class="b ok">확정</span></td></tr>
+<tr><td>Shard 불균형</td><td>같은 hashed 부하에서 shard 0이 shard 1의 ~2× CPU</td><td>T3 평균 12 % vs 6.5 %, T7 28 % vs 14 %</td><td><span class="b ok">확정</span> (현상) · 원인(메타데이터 · 코디네이터 역할)은 <span class="b est">추정</span></td></tr>
+</table>
+
+<h2 id="s3">3. 성능 비교 결과 (DocumentDB vs MongoDB 8.0, HA off)</h2>
+<p class="muted">값 = 각 시스템의 client-bound가 아닌 단계 중 최대 ops/s 단계. <span class="win-d">파랑</span> = DocumentDB 우세, <span class="win-m">보라</span> = MongoDB 우세.</p>
+
+<h3>3.1 연결 (H1–H3)</h3>
+<table>
+<tr><th>항목</th><th>DocumentDB</th><th>MongoDB 8.0</th><th>해석</th><th>판정</th></tr>
+<tr><td>H1 신규 연결 단계별 p50 (M50)</td><td class="n">DNS 19.6 · TCP 4.2 · TLS 8.0 · hello 1.2 · SASL 3.1 · 첫 쿼리 1.5 ms</td><td class="n">DNS 0.7 · TCP 2.0 · TLS 6.8 · hello 0.4 · SASL 2.7 · 첫 쿼리 0.5 ms</td><td>DNS 제외 합계 18.0 vs 12.3 ms. 서버측 단계(hello+SASL+첫 쿼리) 5.8 vs 3.6 ms → DocumentDB가 연결당 ~2 ms 더 듦. DNS 차이는 SRV + private DNS zone 조회(클라이언트 측) 비용</td><td><span class="b ok1">확정(단일)</span></td></tr>
+<tr><td>H2 신규 연결/s 지속 가능 상한</td><td class="n">M50 600/s · M60 2,400/s · M80 2,400/s</td><td class="n">M50 600/s · M60 1,200/s* · M80 2,400/s</td><td>양쪽 모두 4,800/s 단계는 클라이언트 한계(skipped 46–47 %)라 서버 상한 미확인. M50 600/s에서 서버 CPU 36.8 % vs 36.6 %로 동일. *MongoDB M60 2,400/s 단계는 client-bound 플래그로 제외</td><td><span class="b ok">차이 없음</span> (상한은 <span class="b na">판정 불가</span>)</td></tr>
+<tr><td>H3 유지 가능한 idle 인증 연결</td><td class="n">20,000 (M60/M80), 0 오류</td><td class="n">20,000 (M60/M80), 0 오류</td><td>M50 16k 이상은 클라이언트 포트 한계. 연결당 메모리: MongoDB 93 KB (residentMb 4,129 → 5,463 MB / +14,311 연결), DocumentDB ~71 KB (메모리 % 36.28 → 39.31, 32 GiB 기준 환산)</td><td>연결 수 <span class="b ok">확정</span> · 연결당 메모리 <span class="b est">추정</span> (DocumentDB는 Azure Monitor % 환산)</td></tr>
+</table>
+
+<h3>3.2 읽기 · 쓰기 처리량 (H5–H9)</h3>
+<table>
+<tr><th>테스트</th><th>티어</th><th>DocumentDB ops/s (p99)</th><th>MongoDB ops/s (p99)</th><th>비율</th><th>서버 자원 (D / M)</th><th>판정</th></tr>
+<tr><td rowspan="3">H5 cold FindOne (캐시 밖 키)</td><td>M50</td><td class="n">2,883 (94 ms)</td><td class="n">7,879 (29 ms)</td><td class="n win-m">M 2.7×</td><td>CPU 41 % / 100 %, IOPS 19,482 / 9,160</td><td rowspan="3"><span class="b ok">확정</span> (3티어 동일 방향, M50 2회 반복)</td></tr>
+<tr><td>M60</td><td class="n">5,638 (43 ms)</td><td class="n">17,399 (5.3 ms)</td><td class="n win-m">M 3.1×</td><td>CPU 36 % / 100 %, IOPS 34,763 / 18,725</td></tr>
+<tr><td>M80</td><td class="n">10,595 (28 ms)</td><td class="n">37,079 (5.8 ms)</td><td class="n win-m">M 3.5×</td><td>CPU 28 % / 100 %, IOPS 49,883 / 30,323</td></tr>
+<tr><td>H5 hot FindOne (캐시 안)</td><td>M50</td><td class="n">15,559 (22 ms)</td><td class="n">43,427 (4.3 ms)</td><td class="n win-m">M 2.8×</td><td>CPU 99 % / 100 %</td><td><span class="b ok1">확정(단일)</span></td></tr>
+<tr><td rowspan="3">H6 update ~300 B by _id</td><td>M50</td><td class="n">12,687 (26 ms)</td><td class="n">20,610 (51 ms)</td><td class="n win-m">M 1.6×</td><td>CPU 95 % / 97 %</td><td rowspan="3"><span class="b ok">확정</span> (티어가 클수록 격차 축소)</td></tr>
+<tr><td>M60</td><td class="n">24,054 (24 ms)</td><td class="n">36,893 (32 ms)</td><td class="n win-m">M 1.5×</td><td>CPU 88 % / 93 %</td></tr>
+<tr><td>M80</td><td class="n">36,121 (19 ms)</td><td class="n">42,643 (14 ms)</td><td class="n win-m">M 1.2×</td><td>CPU 77 % / 55 %</td></tr>
+<tr><td rowspan="3">H6 insert 47 KB</td><td>M50</td><td class="n">3,910 (269 ms)</td><td class="n">— (디스크 한계로 제외)</td><td>—</td><td>D CPU 92 %, IOPS 14,266</td><td><span class="b na">판정 불가</span></td></tr>
+<tr><td>M60</td><td class="n">3,959 (111 ms)</td><td class="n">4,895 (101 ms)</td><td class="n win-m">M 1.2×</td><td>CPU 47 % / 28 %</td><td><span class="b ok1">확정(단일)</span></td></tr>
+<tr><td>M80</td><td class="n">7,839 (157 ms)</td><td class="n">7,783 (102 ms)</td><td class="n">차이 없음</td><td>CPU 45 % / 25 %</td><td><span class="b ok1">확정(단일)</span></td></tr>
+<tr><td>H7 고객 task (new client → FindOne → update 2회 → dispose, 176 slot)</td><td>M50 / M60 / M80</td><td class="n">418 / 407 / 420 tasks/s</td><td class="n">422 / 431 / 422 tasks/s</td><td class="n">차이 없음</td><td>시뮬레이션 계산(400 ms/task)이 상한. FindOne p99 D 17 / 29 / 16 ms vs M 21 / 4.9 / 19 ms</td><td><span class="b ok">확정</span> (task 수준에서는 DB 차이가 드러나지 않음)</td></tr>
+<tr><td>H8 index walk 4개 동시 실행 시 이웃 FindOne p99</td><td>M50</td><td class="n">201 → 188 ms (영향 없음)</td><td class="n">70 → 78 ms (+10 %)</td><td>—</td><td>MongoDB는 baseline부터 CPU 100 %</td><td><span class="b ok1">확정(단일)</span>: 양쪽 모두 이웃 영향 미미</td></tr>
+<tr><td>H9 hot document <code>$inc</code> (1문서, 256 동시)</td><td>M50</td><td class="n">1,002 (p99 1,220 ms)<br><small>최대 1,058 @16</small></td><td class="n">20,632 (p99 81 ms)</td><td class="n win-m"><b>M 20.6×</b></td><td>D CPU 53 % (CPU 여유 있음에도 정체)</td><td rowspan="2"><span class="b ok1">확정(단일)</span>, 차이 크기가 커서 결론 유지</td></tr>
+<tr><td>H9 spread (10k 문서 분산)</td><td>M50</td><td class="n">17,521 (40 ms)</td><td class="n">30,771 (16 ms)</td><td class="n win-m">M 1.8×</td><td>hot/spread 비: D 5.7 %, M 67 %</td></tr>
+</table>
+
+<h3>3.3 장시간 · 저장 · 마이그레이션 (L / Q8 / M1)</h3>
+<table>
+<tr><th>항목</th><th>DocumentDB</th><th>MongoDB 8.0</th><th>해석</th><th>판정</th></tr>
+<tr><td>L1 update churn 60분 (H6 상한의 ~70 %)</td><td>8,200/s 유지, p99 1분 274 → 60분 13 ms<br>storageSize 2,293,866,496 B로 60분 내내 <b>고정</b></td><td>14,500/s 유지, p99 48 → 7 ms<br>storageSize 1.09 → 1.04 GB</td><td>양쪽 모두 60분 동안 저장 공간 증가(bloat) 없음. 같은 1.8 GB 데이터에 DocumentDB 저장 2.29 GB (size의 1.26×) vs MongoDB 1.04 GB (0.58×)</td><td>bloat 없음 <span class="b ok1">확정(단일)</span>, 60분 범위</td></tr>
+<tr><td>L2 idle 커서를 30분 유지하며 churn</td><td>L1과 동일 (storage 고정, p99 15 ms)</td><td>L1과 동일</td><td>열린 커서가 정리(vacuum/checkpoint)를 막는 현상 미관찰. 단 DocumentDB storageSize가 할당 크기로 보여 내부 dead tuple 증가를 잡지 못할 수 있음</td><td><span class="b na">판정 불가</span> (지표 검출력 부족)</td></tr>
+<tr><td>L3 압축 (현실적 JSON 문서 6.16 M개, ~1.8 KB)</td><td>size 11.24 GB → storage 11.25 GB (<b>절감 0 %</b>), 인덱스 410 MB</td><td>size 11.29 GB → storage 4.19 GB (<b>절감 63 %</b>), 인덱스 183 MB</td><td>같은 데이터에 DocumentDB 저장 2.7×, 인덱스 2.2×. 원인은 §4.3</td><td>수치 <span class="b ok">확정</span> (MongoDB 2회 일치)</td></tr>
+<tr><td>Q8 집계 메모리 ($group 2M 그룹, ~2 GB unindexed $sort)</td><td>1.88 s / 0.49 s, allowDiskUse 없이 성공</td><td>2.37 s / 0.62 s, allowDiskUse 없이 성공</td><td>이 크기에서는 양쪽 모두 메모리 한도 오류 없음, DocumentDB가 ~20 % 빠름</td><td><span class="b ok1">확정(단일)</span> · 한도 임계값은 <span class="b na">판정 불가</span></td></tr>
+<tr><td>M1 mongodump → mongorestore (mongo-tools 100.10.0, 16 workers)</td><td colspan="2">10.51 GB, 6,156,776 문서: dump 43.1 s, DocumentDB로 restore 74.8 s (<b>505.8 GB/h</b>), 실패 0</td><td>표준 도구 그대로 동작. 인덱스 없는 컬렉션이라 인덱스 빌드 시간은 미포함</td><td><span class="b ok1">확정(단일)</span></td></tr>
+<tr><td>저장 공간 가득 참</td><td>512 GB 99.8 %에서 <b>read-only 전환</b> (NotWritablePrimary), 공간 확보 후 쓰기 복구 확인</td><td>해당 없음</td><td>용량 경보 필수. 오류 코드가 "primary 아님"이라 장애로 오인 가능</td><td><span class="b ok">확정</span></td></tr>
+</table>
+
+<h3>3.4 스케일링 중 가용성 (S1, HA off, 연속성 프로브)</h3>
+<table>
+<tr><th>전환</th><th>DocumentDB</th><th>MongoDB 8.0 (단일 노드 VM resize)</th><th>판정</th></tr>
+<tr><td>M50 → M60</td><td>티어 변경 10분 44초. 프로브 최악 공백 <b>56–63 s</b> (gap > 5 s 4회), <code>InternalError</code> ~1,600건</td><td>운영 로그 기준 중단 104.6 s (downtime by design). 프로브 최악 공백 74–82 s (stepDown 실패 시도 2회 포함 12회)</td><td rowspan="2"><span class="b ok1">확정(단일)</span>: DocumentDB HA off 티어 변경도 <b>무중단이 아님</b> (1–1.5분 공백)</td></tr>
+<tr><td>M60 → M80</td><td>11분 7초. 최악 공백 <b>87–94 s</b>, <code>InternalError</code> ~2,770건</td><td>중단 170.4 s(로그) / 프로브 108 s</td></tr>
+<tr><td>디스크 성능 변경</td><td>— (티어에 포함)</td><td>Premium SSD v2 IOPS/MB/s 변경 7–11 s, 온라인</td><td><span class="b ok">확정</span></td></tr>
+</table>
+<p class="muted">MongoDB 단일 노드 resize는 설계상 중단이라 순위 비교 대상이 아님. 공정한 온라인 스케일 비교(S4/S5, HA on)는 미수행.</p>
+
+<h2 id="s4">4. MongoDB와의 내부 동작 차이</h2>
+<div class="box">공개 정보: Azure DocumentDB(vCore)는 PostgreSQL 기반 오픈소스 DocumentDB 엔진 위에서 MongoDB wire protocol을 제공한다. 아래 "추정" 항목은 이 아키텍처와 측정값을 연결한 해석이며, 서버 내부(실행 계획 원문, PG 통계, 버퍼 사용량)를 직접 관측한 것은 아니다.</div>
+<table>
+<tr><th>#</th><th>관찰된 차이</th><th>근거 데이터</th><th>해석</th><th>판정</th></tr>
+<tr><td>4.1</td><td><b>연산당 CPU 비용이 ~2.8× 높음</b></td><td>H5 hot: 양쪽 CPU ~100 %에서 15,559 vs 43,427 ops/s. 단순 인덱스 쿼리 p50: D 1.7–4.6 ms vs M 0.5–1.0 ms (Q1a/Q2c/Q13 등). explain 응답 D 58–116 ms vs M 0.6–1.2 ms</td><td>wire protocol → 게이트웨이 → PG executor → BSON 변환 경로의 쿼리당 고정 비용</td><td>현상 <span class="b ok">확정</span> · 원인 <span class="b est">추정</span></td></tr>
+<tr><td>4.2</td><td><b>cold 읽기 1건당 I/O가 5–6× 많음</b></td><td>H5 cold IOPS/op: D 6.8 (M50), 6.2 (M60), 4.7 (M80) vs M 1.16, 1.08, 0.82. DocumentDB CPU는 28–41 %로 여유 → <b>I/O 대기형</b>, MongoDB는 CPU 100 %로 CPU형</td><td>인덱스 페이지 + heap 페이지 + (큰 문서는) out-of-line 저장 페이지를 따로 읽는 구조, 캐시 적중률 차이</td><td>현상 <span class="b ok">확정</span> (3티어) · 원인 <span class="b est">추정</span></td></tr>
+<tr><td>4.3</td><td><b>~1.8 KB 문서는 압축되지 않음</b></td><td>L3: storage/size 1.00 (D) vs 0.37 (M). 인덱스도 2.2×. L1 (343 B 문서)에서도 storage가 size의 1.26×</td><td>PostgreSQL은 행 단위 압축(TOAST)을 ~2 KB 초과 값에만 적용, MongoDB WiredTiger는 블록 압축(snappy) + 인덱스 prefix 압축. 44–50 KB 문서는 DocumentDB에서도 압축될 가능성 있음(미측정)</td><td>수치 <span class="b ok">확정</span> · 임계값 원인 <span class="b est">추정</span> → 2 KB 초과 문서로 L3 재측정하면 확정 가능</td></tr>
+<tr><td>4.4</td><td><b>동일 문서 동시 갱신에 매우 약함</b> (hot document)</td><td>H9: 1문서에 16 → 256 동시 <code>$inc</code>해도 ~1,000 ops/s 정체, p99 80 → 1,220 ms, CPU 53 %로 여유. MongoDB는 20,632 ops/s</td><td>행 잠금 대기열로 직렬화 + 갱신마다 새 tuple 버전 생성(MVCC). MongoDB는 문서 단위 동시성 + 충돌 시 내부 재시도</td><td>현상 <span class="b ok1">확정(단일)</span> · 원인 <span class="b est">추정</span></td></tr>
+<tr><td>4.5</td><td><b>병렬 스캔</b> 사용</td><td>Q1c/F7: <code>PARALLEL_SORT_MERGE</code> 단계. Q7a countDocuments explain의 nReturned = totalDocsExamined = <b>1,766,667 = 5,300,000 / 3</b> (실제 반환값 5,300,000). exact count 0.33 s vs MongoDB 150 s 미완료</td><td>worker 3개 병렬 스캔이고 explain 카운터는 worker 1개 기준으로 보임. 250 GB를 0.3 s에 읽을 수는 없으므로 44–50 KB 본문은 별도 저장(out-of-line)되어 count 시 읽지 않는 것으로 보임</td><td>병렬 단계 <span class="b ok">확정</span> · "worker당 카운터", "본문 미판독" <span class="b est">추정</span> (산술 근거)</td></tr>
+<tr><td>4.6</td><td><b>count 계열이 통계 기반 추정값</b></td><td>F10: <code>count</code>, <code>estimatedDocumentCount</code>, <code>collStats.count</code> = 4,652,666 (실제 5,300,000, −12 %), ~30 ms</td><td>PG 테이블 통계(reltuples류) 사용. MongoDB는 메타데이터의 정확한 수 유지</td><td>값 <span class="b ok">확정</span> · 출처 <span class="b est">추정</span></td></tr>
+<tr><td>4.7</td><td><b>explain 카운터 의미가 다름</b></td><td>range walk의 totalKeysExamined가 0이거나 nReturned와 같음 (T5, Q6a keys 27,395 = nReturned 27,395, Q1d COLLSCAN인데 keys 20)</td><td>MongoDB식 키/문서 카운터로 변환하는 과정에서 의미가 유지되지 않음. 비교는 plan 모양과 시간으로만</td><td><span class="b ok">확정</span></td></tr>
+<tr><td>4.8</td><td><b>serverStatus 연결 수가 실제 연결을 반영하지 않음</b></td><td>H3: 2,000–20,000 연결 유지 중 DocumentDB <code>serverConnections</code> 항상 1, MongoDB는 2,003 → 16,314로 정확</td><td>클라이언트 연결이 프록시/게이트웨이에서 종료되고 내부 백엔드 연결과 분리된 구조. Azure Monitor에도 연결 수 지표 없음 (Day 1)</td><td>값 <span class="b ok">확정</span> · 구조 <span class="b est">추정</span></td></tr>
+<tr><td>4.9</td><td><b>서버 기본 시간 한도 120 s</b></td><td>T5 120.0 s 취소, Q9 <code>maxTimeMS</code> 150 s는 존중. MongoDB는 기본 한도 없음</td><td>문서화된 동작과 일치</td><td><span class="b ok">확정</span></td></tr>
+<tr><td>4.10</td><td><b>저장 공간 full → read-only</b></td><td>M60 run 1: 57 % → 99.8 %, NotWritablePrimary 12,550건, 이후 쓰기 복구 확인 (writability probe 0 오류)</td><td>디스크 보호 동작. MongoDB 자체 운영은 디스크 full 시 mongod 오류/중단</td><td><span class="b ok">확정</span></td></tr>
+<tr><td>4.11</td><td>update 처리량 격차가 티어가 클수록 줄어듦</td><td>H6 update M 우세 1.6× (M50) → 1.5× (M60) → 1.2× (M80), M80에서 D CPU 77 % / M 55 %</td><td>고정 비용(4.1)이 상대적으로 작아지거나, 큰 티어에서 병렬성 이점</td><td>현상 <span class="b ok">확정</span> · 원인 <span class="b na">판정 불가</span></td></tr>
+</table>
+
+<h2 id="s5">5. 쿼리 플래너 차이 (Q suite, M50, 2 M 문서 · 20 M 문서 · ~250 GB)</h2>
+<p class="muted">p50 = explain 이후 3회 실행의 중앙값(warm). exec = explain의 executionTimeMillis(대개 첫 실행, cold).</p>
+<table class="wide">
+<tr><th>#</th><th>쿼리 / 상황</th><th>DocumentDB plan · 시간</th><th>MongoDB plan · 시간</th><th>판정 · 근거 수준</th><th>의미 (영향)</th><th>가이드 (어떻게 / 왜)</th></tr>
+<tr><td>F1</td><td><b>bulk load 직후 plan 불안정</b></td><td>exact <code>ReqId</code> (1 M): <b>COLLSCAN</b> 390,078 docs 283 ms → 10–30분 후 IXSCAN 1.3 ms<br><code>tenant</code>+<code>updatedAt</code>: COLLSCAN 71 ms → AND 4 ms<br>range+unindexed sort: 7.6 s exec → 0.6 s</td><td>항상 IXSCAN 0.4 ms / 단일 IXSCAN 8 ms / COLLSCAN+SORT 1.0 s</td><td>현상 <span class="b ok">확정</span> (4쿼리 · 2컬렉션)<br>원인 = 통계(ANALYZE) 지연 <span class="b est">추정</span>. <code>planCacheClear</code>는 이미 plan이 바뀐 뒤 실행되어 효과 <span class="b na">판정 불가</span>. 5 M/20 M에서는 직후에도 IXSCAN</td><td>마이그레이션 · 대량 적재 직후 인덱스가 있는 equality 쿼리가 COLLSCAN으로 바뀌어 ms 단위 쿼리가 수백 ms~초가 됨. 큰 컬렉션이면 120 s 한도에 걸려 408 / code 50으로 실패할 수 있음. <b>컷오버 직후의 일시적 장애가 'DocumentDB가 느리다'로 오인</b>되기 쉽고, MongoDB 운영 경험으로는 예상하기 어려움.</td><td><b>어떻게:</b> 적재 완료 → 핵심 쿼리 <code>explain</code> → 대표 쿼리로 warm-up → 10–30분 뒤 <code>explain</code> 재확인 후 트래픽 전환. 컷오버 직후 slow query 로그 모니터링, 필요하면 핵심 쿼리에 임시 <code>hint</code>.<br><b>왜:</b> 측정상 10–30분 뒤 스스로 정상 plan으로 돌아옴. <code>planCacheClear</code>가 해결책이라는 근거는 없어서, 기다렸다가 검증하는 것이 데이터로 확인된 유일한 방법. <code>hint</code>는 DocumentDB에서 그대로 적용됨(Q6b, F5).</td></tr>
+<tr><td>F2</td><td><code>$in</code> 3값 + sort + limit 20</td><td>5,999건 전부 FETCH 후 메모리 정렬, 17.7 ms</td><td><code>SORT_MERGE</code> 3 인덱스 구간, 20건, 0.75 ms</td><td><span class="b ok">확정</span> · 문서의 "정렬은 인덱스로 push down 안 됨"과 일치. 비용이 매칭 건수에 비례</td><td>비용이 <code>limit</code>이 아니라 <b>매칭 건수에 비례</b>. '첫 페이지 20건' 쿼리가 데이터가 늘수록 선형으로 느려짐. 개발 · 테스트 데이터가 작을 때는 안 보이다가 운영에서 뒤늦게 드러나는 유형.</td><td><b>어떻게:</b> 값별로 쿼리(각각 sort + limit 20)를 나눠 보내고 앱에서 병합하거나, 스키마를 바꿔 값을 equality prefix로 만듦. <code>explain</code>에서 FETCH 건수가 limit보다 훨씬 크면 이 패턴.<br><b>왜:</b> 문서화된 '정렬은 인덱스로 push down 안 됨'과 같은 구조적 동작이라 인덱스 튜닝으로는 해결되지 않음. 단일 값 equality + sort는 IXSCAN으로 20건만 읽음(Q13a 2.0 ms).</td></tr>
+<tr><td>F3</td><td><code>$ne</code> / <code>$nin</code> / <code>$exists:true</code></td><td>COLLSCAN</td><td>IXSCAN</td><td>plan <span class="b ok">확정</span> · 선택적 부정 조건에서의 성능 영향은 <span class="b est">추정</span> (측정 케이스는 대부분 매칭이라 양쪽 ~2 ms)</td><td><b>선택적인</b> 부정 조건(예: 대부분 완료된 job 중 <code>status $ne 'DONE'</code>인 소수)이 컬렉션 전체를 스캔 → 비용이 컬렉션 크기에 비례하고, 큰 컬렉션에서는 120 s 한도에 걸릴 수 있음. 이번 측정은 대부분 매칭되는 경우라 영향이 작았음.</td><td><b>어떻게:</b> 부정 조건을 긍정 조건(남은 상태값의 <code>$in</code>)으로 바꾸거나, 조회용 플래그 필드 + 인덱스를 둠. <code>$exists</code>는 equality 조건으로 바꿈.<br><b>왜:</b> <code>$ne</code> / <code>$nin</code> / <code>$exists</code>는 DocumentDB에서 인덱스를 쓰지 않는 것이 plan으로 확정됐고, <code>$in</code> · equality는 인덱스를 씀(F2, F8).</td></tr>
+<tr><td>F4</td><td>후보 인덱스 2개 (Q6a)</td><td><b>index intersection</b> (<code>AND</code>), 4.0 ms</td><td>단일 IXSCAN, 7.6 ms (hint 시 2.5 ms)</td><td><span class="b ok">확정</span> · MongoDB는 AND 미선택</td><td>같은 쿼리에 MongoDB와 <b>다른 plan</b>이 나옴. 교집합이 유리할 때는 더 빠르지만(4.0 vs 7.6 ms), 적재 직후에는 400k 키를 교집합해 느려짐(F1). 'compound 인덱스 하나를 고른다'는 MongoDB 튜닝 직관이 그대로 맞지 않음.</td><td><b>어떻게:</b> 자주 함께 쓰는 조건은 compound 인덱스로 만들어 교집합이 필요 없게 함. MongoDB에서 가져온 핵심 쿼리는 DocumentDB에서 <code>explain</code>으로 재확인하고, 흔들리면 <code>hint</code>.<br><b>왜:</b> hint한 단일 인덱스 plan은 안정적(Q6b)인 반면 AND plan은 통계 상태에 따라 비용 편차가 큼(F1 vs settle 후).</td></tr>
+<tr><td>F5</td><td>고객 shape: <code>ReqId</code> range + 비인덱스 필터 (20 M)</td><td>walk 2.2 s (첫 실행 21–55 s), 올바른 인덱스 208 ms, <b>planner가 올바른 인덱스 선택</b> 208 ms</td><td>walk 16 s (첫 실행 > 150 s), 올바른 인덱스 hint 1.3 s, <b>planner 선택 28 s</b> (hint 대비 ~20×)</td><td>시간 <span class="b ok1">확정(단일)</span> · MongoDB planner 오선택 원인 <span class="b na">미조사</span> (<code>allPlansExecution</code> 필요)</td><td>고객 장애와 같은 쿼리 형태. 두 시스템 모두 walk 비용은 범위에 선형이고, cold 첫 실행이 10–100× 느려 <b>'가끔 30 s / 120 s'</b> 증상이 생김. DocumentDB가 warm 상태에서는 오히려 빠르고 planner도 올바른 인덱스를 고르므로 <b>DB 엔진을 바꿔서 해결될 문제가 아님</b>.</td><td><b>어떻게:</b> exact match shape로 변경(20 M에서 1.4 ms) 또는 <code>{ReqId: 1, 필터필드: 1}</code> compound 인덱스 추가.<br><b>왜:</b> 측정상 엔진 간 차이(최대 ~7×)보다 shape · 인덱스 차이(10–1,000×)가 훨씬 큼. 고객의 실제 조치(11/23 exact 매치)도 이 방향이었고 효과가 확인됨.</td></tr>
+<tr><td>F6</td><td><code>{}</code> sort <code>_id</code> skip 10,000</td><td>ordered COLLSCAN, 162 ms (cold 10.3 s). Q1d <code>{}</code> sort _id limit 20도 COLLSCAN</td><td>covered <code>_id</code> IXSCAN, 2.6 ms</td><td><span class="b ok">확정</span> · DocumentDB는 _id 정렬을 테이블 순서로 처리</td><td><code>skip</code> 페이지네이션이 페이지가 깊어질수록 느려짐(skip 10k = 162 ms, cold 10 s, MongoDB 대비 ~60×). 샤드 환경에서는 샤드마다 skip+limit을 읽어 더 커짐(T5: 37.5 s).</td><td><b>어떻게:</b> <code>{_id: {$gt: lastSeen}}</code> + sort <code>_id</code> + limit N의 범위 페이지네이션으로 바꿈.<br><b>왜:</b> 범위 조건은 시작점부터 limit 건만 읽음(Q13c 범위+정렬 100건 2.9 ms). DocumentDB는 <code>_id</code> 정렬을 테이블 순서로 처리해 skip 건수만큼 문서를 읽기 때문.</td></tr>
+<tr><td>F7</td><td>비인덱스 정렬 (2 M)</td><td>병렬 COLLSCAN + <code>PARALLEL_SORT_MERGE</code>, 0.5–0.65 s</td><td>단일 스레드 COLLSCAN + SORT, 0.94–0.96 s</td><td><span class="b ok1">확정(단일)</span> (plan 안정 후)</td><td>인덱스 없는 정렬 · 스캔은 DocumentDB가 병렬 처리로 <b>오히려 빠름</b>. 다만 병렬 스캔은 CPU · IOPS를 많이 써서 동시에 여러 개 돌면 다른 부하에 영향(T5: 16개 동시 스캔 CPU 73 %, 이웃 p99 ~5×).</td><td><b>어떻게:</b> 분석 · 배치성 쿼리는 허용하되 동시 실행 수를 제한하고 <code>maxTimeMS</code>를 지정. OLTP 경로는 인덱스로 처리.<br><b>왜:</b> 단건은 빠르지만, T5에서 동시 스캔은 디스크 IOPS 상한에 묶여 더 빨라지지 않고 모두 120 s에 취소됨.</td></tr>
+<tr><td>F8</td><td>partial index, prefix regex, covered query</td><td>모두 인덱스 사용. covered = PROJECT &gt; IXSCAN (FETCH 없음). unanchored regex 0.42 s</td><td>동일, PROJECTION_COVERED. unanchored 0.75 s</td><td><span class="b ok">확정</span> · Amazon DocumentDB에서 보고된 partial index / regex 문제 <b>미재현</b></td><td>Amazon DocumentDB 마이그레이션 가이드의 우회책(partial filter와 정확히 같은 조건, regex → <code>$gte</code>/<code>$lt</code> 재작성)이 Azure DocumentDB에서는 <b>필요 없음</b> → 쿼리 재작성 비용을 줄일 수 있음.</td><td><b>어떻게:</b> Amazon DocumentDB 사례 기반 재작성을 일괄 적용하지 않음. 단 unanchored · case-insensitive regex는 양쪽 모두 인덱스 전체를 walk하므로 대용량에서는 피함.<br><b>왜:</b> 원래 쿼리가 인덱스를 사용했고(prefix regex 4 ms), 재작성 이득은 2.8 vs 4 ms로 노이즈 수준.</td></tr>
+<tr><td>Q2</td><td>compound prefix / non-prefix / ESR</td><td>IXSCAN / COLLSCAN / IXSCAN</td><td>IXSCAN / COLLSCAN / IXSCAN</td><td><span class="b ok">차이 없음</span></td><td>compound 인덱스 규칙(prefix 사용, ESR 순서, non-prefix는 미사용)이 MongoDB와 같음 → <b>기존 인덱스 설계 지식이 그대로 적용</b>됨.</td><td><b>어떻게:</b> 기존 MongoDB 인덱스 설계를 유지. 이관 시 인덱스를 새로 설계할 필요 없음.<br><b>왜:</b> 세 쿼리 모두 양쪽 plan이 동일함을 확인.</td></tr>
+<tr><td>Q13</td><td>Amazon DocumentDB plan 우회 사례 (equality+sort, 불필요 필드 추가 등)</td><td>모두 IXSCAN (불필요 필드 추가 시 docs 132 / keys 20)</td><td>모두 IXSCAN</td><td><span class="b ok">차이 없음</span> (settle 후). 직후에는 F1 영향</td><td>Amazon DocumentDB에서 보고된 plan 문제(equality + sort, 불필요 필드 추가 등)가 재현되지 않음. 차이는 적재 직후(F1)에만 나타남.</td><td><b>어떻게:</b> 쿼리 재작성 없이 그대로 이관. 적재 직후에만 F1 절차 적용.<br><b>왜:</b> settle 후 모든 Q13 쿼리가 양쪽에서 IXSCAN.</td></tr>
+<tr><td>F9</td><td>시간 한도</td><td>기본 120 s, maxTimeMS 150 s 허용</td><td>기본 없음</td><td><span class="b ok">확정</span></td><td>120 s를 넘는 쿼리는 <b>항상 실패</b>(408 / code 50). MongoDB에서 '느리지만 끝나던' 배치 쿼리가 이관 후 실패로 바뀜. 반대로 폭주 쿼리가 자원을 무한히 잡는 것을 막는 상한 역할도 함.</td><td><b>어떻게:</b> 사용자 경로는 <code>maxTimeMS</code>를 120 s보다 작게(클라이언트 타임아웃보다 짧게) 명시해 실패를 앱이 통제. 오래 걸리는 배치는 <code>maxTimeMS</code>를 명시적으로 크게 지정하거나 범위를 나눠 실행.<br><b>왜:</b> 지정하지 않으면 서버 기본 120 s가 적용되고, 150 s를 지정하면 150 s까지 허용됨이 확인됨(Q9).</td></tr>
+<tr><td>F10</td><td>count 추정값</td><td>−12 % (4,652,666 / 5,300,000)</td><td>정확</td><td><span class="b ok">확정</span> · §4.6</td><td><code>estimatedDocumentCount</code> · <code>count</code>가 실제보다 12 % 적게 나옴 → 마이그레이션 검증 · 리포트에서 숫자가 맞지 않아 <b>데이터 유실로 오인</b>될 수 있음.</td><td><b>어떻게:</b> 정합성 검증은 <code>countDocuments({})</code>를 사용. 추정치는 대략적인 모니터링에만 사용.<br><b>왜:</b> <code>countDocuments</code>는 정확(5,300,000)하고 DocumentDB에서는 병렬 스캔으로 0.3 s면 끝남.</td></tr>
+</table>
+
+<div class="box"><b>실무 가이드 (데이터 근거 있는 것만)</b>
+<ul>
+<li>마이그레이션 · 대량 적재 직후 핵심 쿼리를 <code>explain</code>으로 확인하고 ~30분 뒤 재확인 (F1).</li>
+<li><code>$in</code>/<code>$or</code> + sort + limit은 값별 쿼리로 나눠 앱에서 병합하거나 equality prefix로 바꿈 (F2).</li>
+<li><code>skip</code> 페이지네이션 대신 <code>_id &gt; lastSeen</code> 범위 페이지네이션 (F6, T5).</li>
+<li>정합성 검증에는 <code>estimatedDocumentCount</code> 대신 <code>countDocuments({})</code> (F10).</li>
+<li>공유 카운터 · job 상태처럼 한 문서에 동시 갱신이 몰리는 설계는 피하거나 분산 (§4.4, 20× 차이).</li>
+<li>저장 용량은 MongoDB 대비 2–2.7× 여유 있게 산정 (§4.3), 용량 경보 필수 (§4.10).</li>
+<li>HA off 상태 티어 변경은 1–1.5분 공백이 생김 → 유지보수 창에서 수행 (§3.4).</li>
+</ul></div>
+
+<h2 id="s6">6. 한계 · 미수행 · 다음 확인 항목</h2>
+<ul>
+<li>대부분 단일 run (H5/H6/H7 M50만 2회 반복). DocumentDB H6 insert M50 run 간 차이 21–53 %로 큼 → 3회차 필요.</li>
+<li>리전 West US 2만 측정 (고객 환경 Korea Central 아님). HA on 측정 없음 (A suite, S3–S6).</li>
+<li>H2/H3 서버 상한 미도달 (클라이언트 포트 · DNS가 먼저 한계).</li>
+<li>§4의 원인 추정을 확정하려면: (1) 2 KB 초과 문서로 L3 재측정, (2) H9를 updates 대신 <code>findOneAndUpdate</code>/분산 카운터 비교, (3) DocumentDB 쪽 서버 내부 지표(가능 범위) 확인.</li>
+<li>F5 MongoDB planner 오선택 원인 (<code>allPlansExecution</code>), F1 wrong plan 지속 시간 측정 (더 큰 신규 컬렉션).</li>
+<li>Q10 (부하 중 인덱스 빌드), Q11 (트랜잭션 &gt; 30 s, idle 커서 &gt; 10분), Q15 (호환성), M2 (change stream) 미수행.</li>
+</ul>
+
+<p class="muted" style="margin-top:30px">이 문서의 모든 수치는 저장소의 결과 파일에서 재계산 가능. 공개 저장소용으로 호스트명 · IP · 연결 문자열은 포함하지 않음.</p>
+</body>
+</html>
