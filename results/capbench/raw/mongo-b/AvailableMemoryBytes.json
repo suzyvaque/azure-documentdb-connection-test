@@ -1,0 +1,103 @@
+{
+  "cost": 28,
+  "interval": "PT1M",
+  "namespace": "Microsoft.Compute/virtualMachines",
+  "resourceregion": "koreacentral",
+  "timespan": "2026-12-31T07:41:00Z/2026-12-31T07:56:00Z",
+  "value": [
+    {
+      "displayDescription": "Amount of physical memory, in bytes, immediately available for allocation to a process or for system use in the Virtual Machine",
+      "errorCode": "Success",
+      "id": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.Compute/virtualMachines/mongo-01/providers/Microsoft.Insights/metrics/Available Memory Bytes",
+      "name": {
+        "localizedValue": "Available Memory Bytes",
+        "value": "Available Memory Bytes"
+      },
+      "resourceGroup": "rg-docdb-capbench-krc-20261231",
+      "timeseries": [
+        {
+          "data": [
+            {
+              "average": 28848422912.0,
+              "maximum": 28856811520.0,
+              "timeStamp": "2026-12-31T07:41:00Z"
+            },
+            {
+              "average": 28854714368.0,
+              "maximum": 28859957248.0,
+              "timeStamp": "2026-12-31T07:42:00Z"
+            },
+            {
+              "average": 28853665792.0,
+              "maximum": 28853665792.0,
+              "timeStamp": "2026-12-31T07:43:00Z"
+            },
+            {
+              "average": 28863102976.0,
+              "maximum": 28873588736.0,
+              "timeStamp": "2026-12-31T07:44:00Z"
+            },
+            {
+              "average": 28853141504.0,
+              "maximum": 28874637312.0,
+              "timeStamp": "2026-12-31T07:45:00Z"
+            },
+            {
+              "average": 28831121408.0,
+              "maximum": 28833742848.0,
+              "timeStamp": "2026-12-31T07:46:00Z"
+            },
+            {
+              "average": 28818014208.0,
+              "maximum": 28821159936.0,
+              "timeStamp": "2026-12-31T07:47:00Z"
+            },
+            {
+              "average": 28840034304.0,
+              "maximum": 28868345856.0,
+              "timeStamp": "2026-12-31T07:48:00Z"
+            },
+            {
+              "average": 28715778048.0,
+              "maximum": 28866248704.0,
+              "timeStamp": "2026-12-31T07:49:00Z"
+            },
+            {
+              "average": 28403302400.0,
+              "maximum": 28551675904.0,
+              "timeStamp": "2026-12-31T07:50:00Z"
+            },
+            {
+              "average": 28111798272.0,
+              "maximum": 28221374464.0,
+              "timeStamp": "2026-12-31T07:51:00Z"
+            },
+            {
+              "average": 27933540352.0,
+              "maximum": 28273803264.0,
+              "timeStamp": "2026-12-31T07:52:00Z"
+            },
+            {
+              "average": 28263841792.0,
+              "maximum": 28280094720.0,
+              "timeStamp": "2026-12-31T07:53:00Z"
+            },
+            {
+              "average": 28241821696.0,
+              "maximum": 28249686016.0,
+              "timeStamp": "2026-12-31T07:54:00Z"
+            },
+            {
+              "average": 28247064576.0,
+              "maximum": 28253880320.0,
+              "timeStamp": "2026-12-31T07:55:00Z"
+            }
+          ],
+          "metadatavalues": []
+        }
+      ],
+      "type": "Microsoft.Insights/metrics",
+      "unit": "Bytes"
+    }
+  ]
+}

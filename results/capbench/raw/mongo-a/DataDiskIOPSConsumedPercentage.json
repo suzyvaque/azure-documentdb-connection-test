@@ -1,0 +1,103 @@
+{
+  "cost": 28,
+  "interval": "PT1M",
+  "namespace": "Microsoft.Compute/virtualMachines",
+  "resourceregion": "koreacentral",
+  "timespan": "2026-12-31T07:19:00Z/2026-12-31T07:34:00Z",
+  "value": [
+    {
+      "displayDescription": "Percentage of data disk I/Os consumed per minute. Only available on VM series that support premium storage.",
+      "errorCode": "Success",
+      "id": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.Compute/virtualMachines/mongo-01/providers/Microsoft.Insights/metrics/Data Disk IOPS Consumed Percentage",
+      "name": {
+        "localizedValue": "Data Disk IOPS Consumed Percentage",
+        "value": "Data Disk IOPS Consumed Percentage"
+      },
+      "resourceGroup": "rg-docdb-capbench-krc-20261231",
+      "timeseries": [
+        {
+          "data": [
+            {
+              "average": 0.0,
+              "maximum": 0.0,
+              "timeStamp": "2026-12-31T07:19:00Z"
+            },
+            {
+              "average": 0.0,
+              "maximum": 0.0,
+              "timeStamp": "2026-12-31T07:20:00Z"
+            },
+            {
+              "average": 0.0,
+              "maximum": 0.0,
+              "timeStamp": "2026-12-31T07:21:00Z"
+            },
+            {
+              "average": 0.0,
+              "maximum": 0.0,
+              "timeStamp": "2026-12-31T07:22:00Z"
+            },
+            {
+              "average": 0.0,
+              "maximum": 0.0,
+              "timeStamp": "2026-12-31T07:23:00Z"
+            },
+            {
+              "average": 0.0,
+              "maximum": 0.0,
+              "timeStamp": "2026-12-31T07:24:00Z"
+            },
+            {
+              "average": 0.0,
+              "maximum": 0.0,
+              "timeStamp": "2026-12-31T07:25:00Z"
+            },
+            {
+              "average": 0.0,
+              "maximum": 0.0,
+              "timeStamp": "2026-12-31T07:26:00Z"
+            },
+            {
+              "average": 0.0,
+              "maximum": 0.0,
+              "timeStamp": "2026-12-31T07:27:00Z"
+            },
+            {
+              "average": 0.0,
+              "maximum": 0.0,
+              "timeStamp": "2026-12-31T07:28:00Z"
+            },
+            {
+              "average": 0.0,
+              "maximum": 0.0,
+              "timeStamp": "2026-12-31T07:29:00Z"
+            },
+            {
+              "average": 0.0,
+              "maximum": 0.0,
+              "timeStamp": "2026-12-31T07:30:00Z"
+            },
+            {
+              "average": 0.0,
+              "maximum": 0.0,
+              "timeStamp": "2026-12-31T07:31:00Z"
+            },
+            {
+              "average": 0.0,
+              "maximum": 0.0,
+              "timeStamp": "2026-12-31T07:32:00Z"
+            },
+            {
+              "average": 0.0,
+              "maximum": 0.0,
+              "timeStamp": "2026-12-31T07:33:00Z"
+            }
+          ],
+          "metadatavalues": []
+        }
+      ],
+      "type": "Microsoft.Insights/metrics",
+      "unit": "Percent"
+    }
+  ]
+}

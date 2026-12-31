@@ -1,0 +1,88 @@
+{
+  "cost": 22,
+  "interval": "PT1M",
+  "namespace": "Microsoft.DocumentDB/mongoClusters",
+  "resourceregion": "koreacentral",
+  "timespan": "2026-12-31T08:12:00Z/2026-12-31T08:24:00Z",
+  "value": [
+    {
+      "displayDescription": "Disk IO operations per second on node",
+      "errorCode": "Success",
+      "id": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig/providers/Microsoft.Insights/metrics/IOPS",
+      "name": {
+        "localizedValue": "IOPS",
+        "value": "IOPS"
+      },
+      "resourceGroup": "rg-docdb-capbench-krc-20261231",
+      "timeseries": [
+        {
+          "data": [
+            {
+              "average": 38.0,
+              "maximum": 39.0,
+              "timeStamp": "2026-12-31T08:12:00Z"
+            },
+            {
+              "average": 33.0,
+              "maximum": 36.0,
+              "timeStamp": "2026-12-31T08:13:00Z"
+            },
+            {
+              "average": 0.5,
+              "maximum": 1.0,
+              "timeStamp": "2026-12-31T08:14:00Z"
+            },
+            {
+              "average": 1.0,
+              "maximum": 1.0,
+              "timeStamp": "2026-12-31T08:15:00Z"
+            },
+            {
+              "average": 0.5,
+              "maximum": 1.0,
+              "timeStamp": "2026-12-31T08:16:00Z"
+            },
+            {
+              "average": 3.5,
+              "maximum": 7.0,
+              "timeStamp": "2026-12-31T08:17:00Z"
+            },
+            {
+              "average": 11.0,
+              "maximum": 17.0,
+              "timeStamp": "2026-12-31T08:18:00Z"
+            },
+            {
+              "average": 6.0,
+              "maximum": 11.0,
+              "timeStamp": "2026-12-31T08:19:00Z"
+            },
+            {
+              "average": 6.5,
+              "maximum": 10.0,
+              "timeStamp": "2026-12-31T08:20:00Z"
+            },
+            {
+              "average": 6.5,
+              "maximum": 11.0,
+              "timeStamp": "2026-12-31T08:21:00Z"
+            },
+            {
+              "average": 0.5,
+              "maximum": 1.0,
+              "timeStamp": "2026-12-31T08:22:00Z"
+            },
+            {
+              "average": 6.5,
+              "maximum": 10.0,
+              "timeStamp": "2026-12-31T08:23:00Z"
+            }
+          ],
+          "metadatavalues": []
+        }
+      ],
+      "type": "Microsoft.Insights/metrics",
+      "unit": "Count"
+    }
+  ]
+}

@@ -1,0 +1,128 @@
+{
+  "cost": 38,
+  "interval": "PT1M",
+  "namespace": "Microsoft.DocumentDB/mongoClusters",
+  "resourceregion": "koreacentral",
+  "timespan": "2026-12-31T06:32:00Z/2026-12-31T06:52:00Z",
+  "value": [
+    {
+      "displayDescription": "Percent memory utilization on node",
+      "errorCode": "Success",
+      "id": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig/providers/Microsoft.Insights/metrics/MemoryPercent",
+      "name": {
+        "localizedValue": "Memory percent",
+        "value": "MemoryPercent"
+      },
+      "resourceGroup": "rg-docdb-capbench-krc-20261231",
+      "timeseries": [
+        {
+          "data": [
+            {
+              "average": 10.633050007377836,
+              "maximum": 10.642416757870837,
+              "timeStamp": "2026-12-31T06:32:00Z"
+            },
+            {
+              "average": 10.62941887098542,
+              "maximum": 10.638159144010382,
+              "timeStamp": "2026-12-31T06:33:00Z"
+            },
+            {
+              "average": 10.607297525827597,
+              "maximum": 10.612139041017487,
+              "timeStamp": "2026-12-31T06:34:00Z"
+            },
+            {
+              "average": 10.611974818768584,
+              "maximum": 10.655554537783098,
+              "timeStamp": "2026-12-31T06:35:00Z"
+            },
+            {
+              "average": 10.550409722346403,
+              "maximum": 10.562641238736939,
+              "timeStamp": "2026-12-31T06:36:00Z"
+            },
+            {
+              "average": 11.044542304685308,
+              "maximum": 11.455085762332452,
+              "timeStamp": "2026-12-31T06:37:00Z"
+            },
+            {
+              "average": 11.485977792042812,
+              "maximum": 11.495922361559732,
+              "timeStamp": "2026-12-31T06:38:00Z"
+            },
+            {
+              "average": 11.757327687980645,
+              "maximum": 11.997384122044135,
+              "timeStamp": "2026-12-31T06:39:00Z"
+            },
+            {
+              "average": 12.393579420981546,
+              "maximum": 12.414751926479036,
+              "timeStamp": "2026-12-31T06:40:00Z"
+            },
+            {
+              "average": 12.377467393672479,
+              "maximum": 12.38790462993611,
+              "timeStamp": "2026-12-31T06:41:00Z"
+            },
+            {
+              "average": 13.836886190453773,
+              "maximum": 14.131117719738798,
+              "timeStamp": "2026-12-31T06:42:00Z"
+            },
+            {
+              "average": 14.163749288826427,
+              "maximum": 14.182087439953959,
+              "timeStamp": "2026-12-31T06:43:00Z"
+            },
+            {
+              "average": 14.5581381430259,
+              "maximum": 14.997675951062742,
+              "timeStamp": "2026-12-31T06:44:00Z"
+            },
+            {
+              "average": 16.05670265810132,
+              "maximum": 16.162559103283265,
+              "timeStamp": "2026-12-31T06:45:00Z"
+            },
+            {
+              "average": 15.948376796880314,
+              "maximum": 15.964531400327983,
+              "timeStamp": "2026-12-31T06:46:00Z"
+            },
+            {
+              "average": 17.06164550450109,
+              "maximum": 17.68770937576447,
+              "timeStamp": "2026-12-31T06:47:00Z"
+            },
+            {
+              "average": 17.70079849723261,
+              "maximum": 17.705408884812933,
+              "timeStamp": "2026-12-31T06:48:00Z"
+            },
+            {
+              "average": 17.76599473004721,
+              "maximum": 17.827699719496234,
+              "timeStamp": "2026-12-31T06:49:00Z"
+            },
+            {
+              "average": 19.28818291974264,
+              "maximum": 19.449923587995816,
+              "timeStamp": "2026-12-31T06:50:00Z"
+            },
+            {
+              "average": 19.41077786970169,
+              "maximum": 19.414913837451845,
+              "timeStamp": "2026-12-31T06:51:00Z"
+            }
+          ],
+          "metadatavalues": []
+        }
+      ],
+      "type": "Microsoft.Insights/metrics",
+      "unit": "Percent"
+    }
+  ]
+}

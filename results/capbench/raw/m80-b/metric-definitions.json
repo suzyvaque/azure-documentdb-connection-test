@@ -1,0 +1,636 @@
+[
+  {
+    "category": "Saturation",
+    "dimensions": [
+      {
+        "localizedValue": "Server Name",
+        "value": "ServerName"
+      }
+    ],
+    "displayDescription": "Percent CPU utilization on node",
+    "id": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig/providers/microsoft.insights/metricdefinitions/CpuPercent",
+    "isDimensionRequired": false,
+    "metricAvailabilities": [
+      {
+        "retention": "P93D",
+        "timeGrain": "PT1M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT5M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT15M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT30M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT1H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT6H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT12H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "P1D"
+      }
+    ],
+    "name": {
+      "localizedValue": "CPU percent",
+      "value": "CpuPercent"
+    },
+    "namespace": "Microsoft.DocumentDB/mongoClusters",
+    "primaryAggregationType": "Average",
+    "resourceGroup": "rg-docdb-capbench-krc-20261231",
+    "resourceId": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig",
+    "supportedAggregationTypes": [
+      "Average",
+      "Maximum",
+      "Minimum"
+    ],
+    "unit": "Percent"
+  },
+  {
+    "category": "Saturation",
+    "dimensions": [
+      {
+        "localizedValue": "Server Name",
+        "value": "ServerName"
+      }
+    ],
+    "displayDescription": "Percent memory utilization on node",
+    "id": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig/providers/microsoft.insights/metricdefinitions/MemoryPercent",
+    "isDimensionRequired": false,
+    "metricAvailabilities": [
+      {
+        "retention": "P93D",
+        "timeGrain": "PT1M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT5M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT15M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT30M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT1H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT6H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT12H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "P1D"
+      }
+    ],
+    "name": {
+      "localizedValue": "Memory percent",
+      "value": "MemoryPercent"
+    },
+    "namespace": "Microsoft.DocumentDB/mongoClusters",
+    "primaryAggregationType": "Average",
+    "resourceGroup": "rg-docdb-capbench-krc-20261231",
+    "resourceId": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig",
+    "supportedAggregationTypes": [
+      "Average",
+      "Maximum",
+      "Minimum"
+    ],
+    "unit": "Percent"
+  },
+  {
+    "category": "Saturation",
+    "dimensions": [
+      {
+        "localizedValue": "Server Name",
+        "value": "ServerName"
+      }
+    ],
+    "displayDescription": "Percentage of Commit Memory Limit allocated by applications on node",
+    "id": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig/providers/microsoft.insights/metricdefinitions/CommittedMemoryPercent",
+    "isDimensionRequired": false,
+    "metricAvailabilities": [
+      {
+        "retention": "P93D",
+        "timeGrain": "PT1M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT5M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT15M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT30M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT1H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT6H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT12H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "P1D"
+      }
+    ],
+    "name": {
+      "localizedValue": "Committed Memory percent",
+      "value": "CommittedMemoryPercent"
+    },
+    "namespace": "Microsoft.DocumentDB/mongoClusters",
+    "primaryAggregationType": "Average",
+    "resourceGroup": "rg-docdb-capbench-krc-20261231",
+    "resourceId": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig",
+    "supportedAggregationTypes": [
+      "Average",
+      "Maximum",
+      "Minimum"
+    ],
+    "unit": "Percent"
+  },
+  {
+    "category": "Traffic",
+    "dimensions": [
+      {
+        "localizedValue": "Server Name",
+        "value": "ServerName"
+      }
+    ],
+    "displayDescription": "Disk IO operations per second on node",
+    "id": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig/providers/microsoft.insights/metricdefinitions/IOPS",
+    "isDimensionRequired": false,
+    "metricAvailabilities": [
+      {
+        "retention": "P93D",
+        "timeGrain": "PT1M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT5M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT15M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT30M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT1H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT6H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT12H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "P1D"
+      }
+    ],
+    "name": {
+      "localizedValue": "IOPS",
+      "value": "IOPS"
+    },
+    "namespace": "Microsoft.DocumentDB/mongoClusters",
+    "primaryAggregationType": "Average",
+    "resourceGroup": "rg-docdb-capbench-krc-20261231",
+    "resourceId": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig",
+    "supportedAggregationTypes": [
+      "Average",
+      "Maximum",
+      "Minimum"
+    ],
+    "unit": "Count"
+  },
+  {
+    "category": "Saturation",
+    "displayDescription": "Percent Autoscale utilization",
+    "id": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig/providers/microsoft.insights/metricdefinitions/AutoscaleUtilizationPercent",
+    "isDimensionRequired": false,
+    "metricAvailabilities": [
+      {
+        "retention": "P93D",
+        "timeGrain": "PT1M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT5M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT15M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT30M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT1H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT6H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT12H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "P1D"
+      }
+    ],
+    "name": {
+      "localizedValue": "Autoscale Utilization percent",
+      "value": "AutoscaleUtilizationPercent"
+    },
+    "namespace": "Microsoft.DocumentDB/mongoClusters",
+    "primaryAggregationType": "Average",
+    "resourceGroup": "rg-docdb-capbench-krc-20261231",
+    "resourceId": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig",
+    "supportedAggregationTypes": [
+      "Average",
+      "Maximum",
+      "Minimum"
+    ],
+    "unit": "Percent"
+  },
+  {
+    "category": "Saturation",
+    "dimensions": [
+      {
+        "localizedValue": "Server Name",
+        "value": "ServerName"
+      }
+    ],
+    "displayDescription": "Percent of available storage used on node",
+    "id": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig/providers/microsoft.insights/metricdefinitions/StoragePercent",
+    "isDimensionRequired": false,
+    "metricAvailabilities": [
+      {
+        "retention": "P93D",
+        "timeGrain": "PT1M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT5M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT15M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT30M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT1H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT6H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT12H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "P1D"
+      }
+    ],
+    "name": {
+      "localizedValue": "Storage percent",
+      "value": "StoragePercent"
+    },
+    "namespace": "Microsoft.DocumentDB/mongoClusters",
+    "primaryAggregationType": "Average",
+    "resourceGroup": "rg-docdb-capbench-krc-20261231",
+    "resourceId": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig",
+    "supportedAggregationTypes": [
+      "Average",
+      "Maximum",
+      "Minimum"
+    ],
+    "unit": "Percent"
+  },
+  {
+    "category": "Saturation",
+    "dimensions": [
+      {
+        "localizedValue": "Server Name",
+        "value": "ServerName"
+      }
+    ],
+    "displayDescription": "Quantity of available storage used on node",
+    "id": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig/providers/microsoft.insights/metricdefinitions/StorageUsed",
+    "isDimensionRequired": false,
+    "metricAvailabilities": [
+      {
+        "retention": "P93D",
+        "timeGrain": "PT1M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT5M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT15M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT30M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT1H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT6H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT12H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "P1D"
+      }
+    ],
+    "name": {
+      "localizedValue": "Storage used",
+      "value": "StorageUsed"
+    },
+    "namespace": "Microsoft.DocumentDB/mongoClusters",
+    "primaryAggregationType": "Average",
+    "resourceGroup": "rg-docdb-capbench-krc-20261231",
+    "resourceId": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig",
+    "supportedAggregationTypes": [
+      "Average",
+      "Maximum",
+      "Minimum"
+    ],
+    "unit": "Bytes"
+  },
+  {
+    "category": "Traffic",
+    "dimensions": [
+      {
+        "localizedValue": "Server Name",
+        "value": "ServerName"
+      }
+    ],
+    "displayDescription": "Network bytes received on node",
+    "id": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig/providers/microsoft.insights/metricdefinitions/NetworkBytesIngress",
+    "isDimensionRequired": false,
+    "metricAvailabilities": [
+      {
+        "retention": "P93D",
+        "timeGrain": "PT1M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT5M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT15M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT30M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT1H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT6H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT12H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "P1D"
+      }
+    ],
+    "name": {
+      "localizedValue": "Network bytes ingress",
+      "value": "NetworkBytesIngress"
+    },
+    "namespace": "Microsoft.DocumentDB/mongoClusters",
+    "primaryAggregationType": "Average",
+    "resourceGroup": "rg-docdb-capbench-krc-20261231",
+    "resourceId": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig",
+    "supportedAggregationTypes": [
+      "Average",
+      "Maximum",
+      "Minimum",
+      "Total"
+    ],
+    "unit": "Bytes"
+  },
+  {
+    "category": "Traffic",
+    "dimensions": [
+      {
+        "localizedValue": "Server Name",
+        "value": "ServerName"
+      }
+    ],
+    "displayDescription": "Network bytes sent on node",
+    "id": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig/providers/microsoft.insights/metricdefinitions/NetworkBytesEgress",
+    "isDimensionRequired": false,
+    "metricAvailabilities": [
+      {
+        "retention": "P93D",
+        "timeGrain": "PT1M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT5M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT15M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT30M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT1H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT6H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT12H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "P1D"
+      }
+    ],
+    "name": {
+      "localizedValue": "Network bytes egress",
+      "value": "NetworkBytesEgress"
+    },
+    "namespace": "Microsoft.DocumentDB/mongoClusters",
+    "primaryAggregationType": "Average",
+    "resourceGroup": "rg-docdb-capbench-krc-20261231",
+    "resourceId": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig",
+    "supportedAggregationTypes": [
+      "Average",
+      "Maximum",
+      "Minimum",
+      "Total"
+    ],
+    "unit": "Bytes"
+  },
+  {
+    "category": "Latency",
+    "dimensions": [
+      {
+        "localizedValue": "Authentication",
+        "value": "Authentication"
+      },
+      {
+        "localizedValue": "Collection Name",
+        "value": "CollectionName"
+      },
+      {
+        "localizedValue": "Database Name",
+        "value": "DatabaseName"
+      },
+      {
+        "localizedValue": "Error Code",
+        "value": "ErrorCode"
+      },
+      {
+        "localizedValue": "Operation",
+        "value": "Operation"
+      },
+      {
+        "localizedValue": "Protocol",
+        "value": "Protocol"
+      },
+      {
+        "localizedValue": "Server Name",
+        "value": "ServerName"
+      },
+      {
+        "localizedValue": "Status Code",
+        "value": "StatusCode"
+      },
+      {
+        "localizedValue": "Status Code Class",
+        "value": "StatusCodeClass"
+      },
+      {
+        "localizedValue": "Status Text",
+        "value": "StatusText"
+      }
+    ],
+    "displayDescription": "The end-to-end duration in milliseconds of client Mongo DB requests handled by the Mongo cluster. Updated every 60 seconds.",
+    "id": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig/providers/microsoft.insights/metricdefinitions/MongoRequestDurationMs",
+    "isDimensionRequired": false,
+    "metricAvailabilities": [
+      {
+        "retention": "P93D",
+        "timeGrain": "PT1M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT5M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT15M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT30M"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT1H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT6H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "PT12H"
+      },
+      {
+        "retention": "P93D",
+        "timeGrain": "P1D"
+      }
+    ],
+    "name": {
+      "localizedValue": "Mongo request duration",
+      "value": "MongoRequestDurationMs"
+    },
+    "namespace": "Microsoft.DocumentDB/mongoClusters",
+    "primaryAggregationType": "Average",
+    "resourceGroup": "rg-docdb-capbench-krc-20261231",
+    "resourceId": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig",
+    "supportedAggregationTypes": [
+      "Average",
+      "Count",
+      "Maximum",
+      "Minimum",
+      "Total"
+    ],
+    "unit": "MilliSeconds"
+  }
+]

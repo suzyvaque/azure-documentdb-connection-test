@@ -1,0 +1,103 @@
+{
+  "cost": 28,
+  "interval": "PT1M",
+  "namespace": "Microsoft.DocumentDB/mongoClusters",
+  "resourceregion": "koreacentral",
+  "timespan": "2026-12-31T09:20:00Z/2026-12-31T09:35:00Z",
+  "value": [
+    {
+      "displayDescription": "Percent CPU utilization on node",
+      "errorCode": "Success",
+      "id": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig/providers/Microsoft.Insights/metrics/CpuPercent",
+      "name": {
+        "localizedValue": "CPU percent",
+        "value": "CpuPercent"
+      },
+      "resourceGroup": "rg-docdb-capbench-krc-20261231",
+      "timeseries": [
+        {
+          "data": [
+            {
+              "average": 3.525978698694888,
+              "maximum": 3.7965255339683606,
+              "timeStamp": "2026-12-31T09:20:00Z"
+            },
+            {
+              "average": 3.8383211584393777,
+              "maximum": 3.9030969442385306,
+              "timeStamp": "2026-12-31T09:21:00Z"
+            },
+            {
+              "average": 3.7614268245834896,
+              "maximum": 3.8408793509552472,
+              "timeStamp": "2026-12-31T09:22:00Z"
+            },
+            {
+              "average": 0.7106449992704895,
+              "maximum": 1.0823387658014187,
+              "timeStamp": "2026-12-31T09:23:00Z"
+            },
+            {
+              "average": 6.895017508607726,
+              "maximum": 7.616433208776069,
+              "timeStamp": "2026-12-31T09:24:00Z"
+            },
+            {
+              "average": 7.696543011183863,
+              "maximum": 7.698871914415352,
+              "timeStamp": "2026-12-31T09:25:00Z"
+            },
+            {
+              "average": 7.599840809906256,
+              "maximum": 7.629785549048622,
+              "timeStamp": "2026-12-31T09:26:00Z"
+            },
+            {
+              "average": 1.236236615500927,
+              "maximum": 1.9110337713219894,
+              "timeStamp": "2026-12-31T09:27:00Z"
+            },
+            {
+              "average": 13.655115457589247,
+              "maximum": 14.932407934945873,
+              "timeStamp": "2026-12-31T09:28:00Z"
+            },
+            {
+              "average": 15.024404658872715,
+              "maximum": 15.19076974341886,
+              "timeStamp": "2026-12-31T09:29:00Z"
+            },
+            {
+              "average": 14.873296781997993,
+              "maximum": 15.852891112601228,
+              "timeStamp": "2026-12-31T09:30:00Z"
+            },
+            {
+              "average": 3.6841413746810616,
+              "maximum": 5.9158856144219865,
+              "timeStamp": "2026-12-31T09:31:00Z"
+            },
+            {
+              "average": 7.828658054032811,
+              "maximum": 8.302368546696282,
+              "timeStamp": "2026-12-31T09:32:00Z"
+            },
+            {
+              "average": 7.841751308241591,
+              "maximum": 8.048930813668036,
+              "timeStamp": "2026-12-31T09:33:00Z"
+            },
+            {
+              "average": 7.647257528654704,
+              "maximum": 7.692066281697213,
+              "timeStamp": "2026-12-31T09:34:00Z"
+            }
+          ],
+          "metadatavalues": []
+        }
+      ],
+      "type": "Microsoft.Insights/metrics",
+      "unit": "Percent"
+    }
+  ]
+}

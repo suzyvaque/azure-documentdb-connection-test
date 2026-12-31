@@ -1,0 +1,94 @@
+{
+  "cost": 33,
+  "interval": "PT1M",
+  "namespace": "Microsoft.DocumentDB/mongoClusters",
+  "resourceregion": "koreacentral",
+  "timespan": "2026-12-31T08:12:00Z/2026-12-31T08:24:00Z",
+  "value": [
+    {
+      "displayDescription": "The end-to-end duration in milliseconds of client Mongo DB requests handled by the Mongo cluster. Updated every 60 seconds.",
+      "errorCode": "Success",
+      "id": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig/providers/Microsoft.Insights/metrics/MongoRequestDurationMs",
+      "name": {
+        "localizedValue": "Mongo request duration",
+        "value": "MongoRequestDurationMs"
+      },
+      "resourceGroup": "rg-docdb-capbench-krc-20261231",
+      "timeseries": [
+        {
+          "data": [
+            {
+              "average": 0.8125238221024284,
+              "count": 4452.0,
+              "maximum": 19.126517999999997,
+              "timeStamp": "2026-12-31T08:12:00Z"
+            },
+            {
+              "average": 0.8169217413483134,
+              "count": 4450.0,
+              "maximum": 8.817581,
+              "timeStamp": "2026-12-31T08:13:00Z"
+            },
+            {
+              "average": 0.8136707965616048,
+              "count": 349.0,
+              "maximum": 3.699975,
+              "timeStamp": "2026-12-31T08:14:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T08:15:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T08:16:00Z"
+            },
+            {
+              "average": 0.4391177741709497,
+              "count": 4282.0,
+              "maximum": 22.28473,
+              "timeStamp": "2026-12-31T08:17:00Z"
+            },
+            {
+              "average": 0.7784580144230768,
+              "count": 1248.0,
+              "maximum": 7.666105,
+              "timeStamp": "2026-12-31T08:18:00Z"
+            },
+            {
+              "average": 0.6200865337423302,
+              "count": 1956.0,
+              "maximum": 20.556227,
+              "timeStamp": "2026-12-31T08:19:00Z"
+            },
+            {
+              "average": 0.4535132410126587,
+              "count": 3950.0,
+              "maximum": 4.913520999999999,
+              "timeStamp": "2026-12-31T08:20:00Z"
+            },
+            {
+              "average": 0.8377846055327862,
+              "count": 976.0,
+              "maximum": 3.3914660000000003,
+              "timeStamp": "2026-12-31T08:21:00Z"
+            },
+            {
+              "average": 0.4010689519999991,
+              "count": 10000.0,
+              "maximum": 17.846783000000002,
+              "timeStamp": "2026-12-31T08:22:00Z"
+            },
+            {
+              "average": 0.7435032038216562,
+              "count": 628.0,
+              "maximum": 4.143933,
+              "timeStamp": "2026-12-31T08:23:00Z"
+            }
+          ],
+          "metadatavalues": []
+        }
+      ],
+      "type": "Microsoft.Insights/metrics",
+      "unit": "MilliSeconds"
+    }
+  ]
+}

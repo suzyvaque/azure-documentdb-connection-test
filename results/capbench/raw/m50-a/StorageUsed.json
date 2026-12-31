@@ -1,0 +1,128 @@
+{
+  "cost": 38,
+  "interval": "PT1M",
+  "namespace": "Microsoft.DocumentDB/mongoClusters",
+  "resourceregion": "koreacentral",
+  "timespan": "2026-12-31T06:32:00Z/2026-12-31T06:52:00Z",
+  "value": [
+    {
+      "displayDescription": "Quantity of available storage used on node",
+      "errorCode": "Success",
+      "id": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig/providers/Microsoft.Insights/metrics/StorageUsed",
+      "name": {
+        "localizedValue": "Storage used",
+        "value": "StorageUsed"
+      },
+      "resourceGroup": "rg-docdb-capbench-krc-20261231",
+      "timeseries": [
+        {
+          "data": [
+            {
+              "average": 32427995136.0,
+              "maximum": 32427995136.0,
+              "timeStamp": "2026-12-31T06:32:00Z"
+            },
+            {
+              "average": 32427995136.0,
+              "maximum": 32427995136.0,
+              "timeStamp": "2026-12-31T06:33:00Z"
+            },
+            {
+              "average": 32427995136.0,
+              "maximum": 32427995136.0,
+              "timeStamp": "2026-12-31T06:34:00Z"
+            },
+            {
+              "average": 32427995136.0,
+              "maximum": 32427995136.0,
+              "timeStamp": "2026-12-31T06:35:00Z"
+            },
+            {
+              "average": 32427999232.0,
+              "maximum": 32428003328.0,
+              "timeStamp": "2026-12-31T06:36:00Z"
+            },
+            {
+              "average": 32428003328.0,
+              "maximum": 32428003328.0,
+              "timeStamp": "2026-12-31T06:37:00Z"
+            },
+            {
+              "average": 32428005376.0,
+              "maximum": 32428007424.0,
+              "timeStamp": "2026-12-31T06:38:00Z"
+            },
+            {
+              "average": 32428064768.0,
+              "maximum": 32428064768.0,
+              "timeStamp": "2026-12-31T06:39:00Z"
+            },
+            {
+              "average": 32428072960.0,
+              "maximum": 32428072960.0,
+              "timeStamp": "2026-12-31T06:40:00Z"
+            },
+            {
+              "average": 32428072960.0,
+              "maximum": 32428072960.0,
+              "timeStamp": "2026-12-31T06:41:00Z"
+            },
+            {
+              "average": 32428072960.0,
+              "maximum": 32428072960.0,
+              "timeStamp": "2026-12-31T06:42:00Z"
+            },
+            {
+              "average": 32428072960.0,
+              "maximum": 32428072960.0,
+              "timeStamp": "2026-12-31T06:43:00Z"
+            },
+            {
+              "average": 32428072960.0,
+              "maximum": 32428072960.0,
+              "timeStamp": "2026-12-31T06:44:00Z"
+            },
+            {
+              "average": 32428072960.0,
+              "maximum": 32428072960.0,
+              "timeStamp": "2026-12-31T06:45:00Z"
+            },
+            {
+              "average": 32428072960.0,
+              "maximum": 32428072960.0,
+              "timeStamp": "2026-12-31T06:46:00Z"
+            },
+            {
+              "average": 32428072960.0,
+              "maximum": 32428072960.0,
+              "timeStamp": "2026-12-31T06:47:00Z"
+            },
+            {
+              "average": 32428072960.0,
+              "maximum": 32428072960.0,
+              "timeStamp": "2026-12-31T06:48:00Z"
+            },
+            {
+              "average": 32428072960.0,
+              "maximum": 32428072960.0,
+              "timeStamp": "2026-12-31T06:49:00Z"
+            },
+            {
+              "average": 32428072960.0,
+              "maximum": 32428072960.0,
+              "timeStamp": "2026-12-31T06:50:00Z"
+            },
+            {
+              "average": 32428072960.0,
+              "maximum": 32428072960.0,
+              "timeStamp": "2026-12-31T06:51:00Z"
+            }
+          ],
+          "metadatavalues": []
+        }
+      ],
+      "type": "Microsoft.Insights/metrics",
+      "unit": "Bytes"
+    }
+  ]
+}

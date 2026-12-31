@@ -1,0 +1,126 @@
+{
+  "cost": 42,
+  "interval": "PT1M",
+  "namespace": "Microsoft.DocumentDB/mongoClusters",
+  "resourceregion": "koreacentral",
+  "timespan": "2026-12-31T09:20:00Z/2026-12-31T09:35:00Z",
+  "value": [
+    {
+      "displayDescription": "The end-to-end duration in milliseconds of client Mongo DB requests handled by the Mongo cluster. Updated every 60 seconds.",
+      "errorCode": "Success",
+      "id": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig/providers/Microsoft.Insights/metrics/MongoRequestDurationMs",
+      "name": {
+        "localizedValue": "Mongo request duration",
+        "value": "MongoRequestDurationMs"
+      },
+      "resourceGroup": "rg-docdb-capbench-krc-20261231",
+      "timeseries": [
+        {
+          "data": [
+            {
+              "average": 1.4531491178300917,
+              "count": 24425.0,
+              "maximum": 29.962252000000003,
+              "timeStamp": "2026-12-31T09:20:00Z"
+            },
+            {
+              "average": 0.994288345764075,
+              "count": 32366.0,
+              "maximum": 19.895413,
+              "timeStamp": "2026-12-31T09:21:00Z"
+            },
+            {
+              "average": 0.938279037243714,
+              "count": 32435.0,
+              "maximum": 9.253515,
+              "timeStamp": "2026-12-31T09:22:00Z"
+            },
+            {
+              "average": 0.9746195416144385,
+              "count": 7978.0,
+              "maximum": 146.13968699999998,
+              "timeStamp": "2026-12-31T09:23:00Z"
+            },
+            {
+              "average": 1.0585052858166475,
+              "count": 48846.0,
+              "maximum": 32.831603,
+              "timeStamp": "2026-12-31T09:24:00Z"
+            },
+            {
+              "average": 1.0643309299074053,
+              "count": 64800.0,
+              "maximum": 9.487668,
+              "timeStamp": "2026-12-31T09:25:00Z"
+            },
+            {
+              "average": 1.0848619474263164,
+              "count": 64557.0,
+              "maximum": 24.564498,
+              "timeStamp": "2026-12-31T09:26:00Z"
+            },
+            {
+              "average": 1.1051341174618898,
+              "count": 16201.0,
+              "maximum": 152.389702,
+              "timeStamp": "2026-12-31T09:27:00Z"
+            },
+            {
+              "average": 1.1269094921257465,
+              "count": 97406.0,
+              "maximum": 43.072531,
+              "timeStamp": "2026-12-31T09:28:00Z"
+            },
+            {
+              "average": 1.169242740036735,
+              "count": 125737.0,
+              "maximum": 65.17292900000001,
+              "timeStamp": "2026-12-31T09:29:00Z"
+            },
+            {
+              "average": 1.9416307089841482,
+              "count": 130608.0,
+              "maximum": 375.414986,
+              "timeStamp": "2026-12-31T09:30:00Z"
+            },
+            {
+              "average": 1.3435999537610201,
+              "count": 35057.0,
+              "maximum": 143.807291,
+              "timeStamp": "2026-12-31T09:31:00Z"
+            },
+            {
+              "average": 1.09934268349844,
+              "count": 48856.0,
+              "maximum": 18.631498999999998,
+              "timeStamp": "2026-12-31T09:32:00Z"
+            },
+            {
+              "average": 1.048576016511065,
+              "count": 64805.0,
+              "maximum": 47.848313000000005,
+              "timeStamp": "2026-12-31T09:33:00Z"
+            },
+            {
+              "average": 1.0469537192259577,
+              "count": 64803.0,
+              "maximum": 22.848389,
+              "timeStamp": "2026-12-31T09:34:00Z"
+            }
+          ],
+          "metadatavalues": [
+            {
+              "name": {
+                "localizedValue": "statuscodeclass",
+                "value": "statuscodeclass"
+              },
+              "value": "2xx"
+            }
+          ]
+        }
+      ],
+      "type": "Microsoft.Insights/metrics",
+      "unit": "MilliSeconds"
+    }
+  ]
+}

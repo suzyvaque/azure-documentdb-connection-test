@@ -1,0 +1,750 @@
+{
+  "cost": 42,
+  "interval": "PT1M",
+  "namespace": "Microsoft.DocumentDB/mongoClusters",
+  "resourceregion": "koreacentral",
+  "timespan": "2026-12-31T09:20:00Z/2026-12-31T09:35:00Z",
+  "value": [
+    {
+      "displayDescription": "The end-to-end duration in milliseconds of client Mongo DB requests handled by the Mongo cluster. Updated every 60 seconds.",
+      "errorCode": "Success",
+      "id": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.DocumentDB/mongoClusters/docdb-bench-xxy4ig/providers/Microsoft.Insights/metrics/MongoRequestDurationMs",
+      "name": {
+        "localizedValue": "Mongo request duration",
+        "value": "MongoRequestDurationMs"
+      },
+      "resourceGroup": "rg-docdb-capbench-krc-20261231",
+      "timeseries": [
+        {
+          "data": [
+            {
+              "average": 1.6960542014099518,
+              "count": 12199.0,
+              "maximum": 29.962252000000003,
+              "timeStamp": "2026-12-31T09:20:00Z"
+            },
+            {
+              "average": 1.5909687734741815,
+              "count": 16188.0,
+              "maximum": 12.260635,
+              "timeStamp": "2026-12-31T09:21:00Z"
+            },
+            {
+              "average": 1.583470961630984,
+              "count": 16211.0,
+              "maximum": 9.253515,
+              "timeStamp": "2026-12-31T09:22:00Z"
+            },
+            {
+              "average": 1.6656922909590386,
+              "count": 4004.0,
+              "maximum": 146.13968699999998,
+              "timeStamp": "2026-12-31T09:23:00Z"
+            },
+            {
+              "average": 1.8287935973930132,
+              "count": 24396.0,
+              "maximum": 32.831603,
+              "timeStamp": "2026-12-31T09:24:00Z"
+            },
+            {
+              "average": 1.8412496520061687,
+              "count": 32400.0,
+              "maximum": 9.487668,
+              "timeStamp": "2026-12-31T09:25:00Z"
+            },
+            {
+              "average": 1.8956695784657616,
+              "count": 32237.0,
+              "maximum": 24.564498,
+              "timeStamp": "2026-12-31T09:26:00Z"
+            },
+            {
+              "average": 1.9284561759089336,
+              "count": 8169.0,
+              "maximum": 152.389702,
+              "timeStamp": "2026-12-31T09:27:00Z"
+            },
+            {
+              "average": 1.9910246204002808,
+              "count": 48617.0,
+              "maximum": 43.072531,
+              "timeStamp": "2026-12-31T09:28:00Z"
+            },
+            {
+              "average": 2.0768906492195547,
+              "count": 62914.0,
+              "maximum": 65.17292900000001,
+              "timeStamp": "2026-12-31T09:29:00Z"
+            },
+            {
+              "average": 3.6097560881907365,
+              "count": 65313.0,
+              "maximum": 375.414986,
+              "timeStamp": "2026-12-31T09:30:00Z"
+            },
+            {
+              "average": 2.427858998804105,
+              "count": 17560.0,
+              "maximum": 143.807291,
+              "timeStamp": "2026-12-31T09:31:00Z"
+            },
+            {
+              "average": 1.9116687727142245,
+              "count": 24401.0,
+              "maximum": 18.631498999999998,
+              "timeStamp": "2026-12-31T09:32:00Z"
+            },
+            {
+              "average": 1.8055463011233732,
+              "count": 32402.0,
+              "maximum": 19.442089,
+              "timeStamp": "2026-12-31T09:33:00Z"
+            },
+            {
+              "average": 1.8086264404493615,
+              "count": 32401.0,
+              "maximum": 22.848389,
+              "timeStamp": "2026-12-31T09:34:00Z"
+            }
+          ],
+          "metadatavalues": [
+            {
+              "name": {
+                "localizedValue": "operation",
+                "value": "operation"
+              },
+              "value": "Update"
+            }
+          ]
+        },
+        {
+          "data": [
+            {
+              "average": 2.397752363784398,
+              "count": 6141.0,
+              "maximum": 24.491007,
+              "timeStamp": "2026-12-31T09:20:00Z"
+            },
+            {
+              "average": 0.7818304326162219,
+              "count": 8088.0,
+              "maximum": 19.895413,
+              "timeStamp": "2026-12-31T09:21:00Z"
+            },
+            {
+              "average": 0.5745644504437845,
+              "count": 8112.0,
+              "maximum": 4.806156,
+              "timeStamp": "2026-12-31T09:22:00Z"
+            },
+            {
+              "average": 0.5515126234693875,
+              "count": 1960.0,
+              "maximum": 6.0312719999999995,
+              "timeStamp": "2026-12-31T09:23:00Z"
+            },
+            {
+              "average": 0.5645777308631933,
+              "count": 12280.0,
+              "maximum": 17.626514,
+              "timeStamp": "2026-12-31T09:24:00Z"
+            },
+            {
+              "average": 0.5619754467901236,
+              "count": 16200.0,
+              "maximum": 7.655739,
+              "timeStamp": "2026-12-31T09:25:00Z"
+            },
+            {
+              "average": 0.5380725614814782,
+              "count": 16200.0,
+              "maximum": 6.956686,
+              "timeStamp": "2026-12-31T09:26:00Z"
+            },
+            {
+              "average": 0.5350919076766137,
+              "count": 3921.0,
+              "maximum": 4.005839,
+              "timeStamp": "2026-12-31T09:27:00Z"
+            },
+            {
+              "average": 0.5145255262986488,
+              "count": 24564.0,
+              "maximum": 7.23528,
+              "timeStamp": "2026-12-31T09:28:00Z"
+            },
+            {
+              "average": 0.5076199285554776,
+              "count": 31353.0,
+              "maximum": 8.216493,
+              "timeStamp": "2026-12-31T09:29:00Z"
+            },
+            {
+              "average": 0.5312890848681413,
+              "count": 32686.0,
+              "maximum": 14.902233,
+              "timeStamp": "2026-12-31T09:30:00Z"
+            },
+            {
+              "average": 0.5029541653680673,
+              "count": 8599.0,
+              "maximum": 5.834449,
+              "timeStamp": "2026-12-31T09:31:00Z"
+            },
+            {
+              "average": 0.5617654095757674,
+              "count": 12281.0,
+              "maximum": 7.316656,
+              "timeStamp": "2026-12-31T09:32:00Z"
+            },
+            {
+              "average": 0.5700679829661188,
+              "count": 16203.0,
+              "maximum": 47.848313000000005,
+              "timeStamp": "2026-12-31T09:33:00Z"
+            },
+            {
+              "average": 0.5574474688271591,
+              "count": 16200.0,
+              "maximum": 5.7487010000000005,
+              "timeStamp": "2026-12-31T09:34:00Z"
+            }
+          ],
+          "metadatavalues": [
+            {
+              "name": {
+                "localizedValue": "operation",
+                "value": "operation"
+              },
+              "value": "Find"
+            }
+          ]
+        },
+        {
+          "data": [
+            {
+              "average": 0.01288491930977813,
+              "count": 6085.0,
+              "maximum": 2.157327,
+              "timeStamp": "2026-12-31T09:20:00Z"
+            },
+            {
+              "average": 0.012742837453646452,
+              "count": 8090.0,
+              "maximum": 1.286243,
+              "timeStamp": "2026-12-31T09:21:00Z"
+            },
+            {
+              "average": 0.012639700369913654,
+              "count": 8110.0,
+              "maximum": 0.184341,
+              "timeStamp": "2026-12-31T09:22:00Z"
+            },
+            {
+              "average": 0.012471712015888802,
+              "count": 2014.0,
+              "maximum": 0.09346299999999999,
+              "timeStamp": "2026-12-31T09:23:00Z"
+            },
+            {
+              "average": 0.012776175349219387,
+              "count": 12170.0,
+              "maximum": 0.5545370000000001,
+              "timeStamp": "2026-12-31T09:24:00Z"
+            },
+            {
+              "average": 0.012848968827160502,
+              "count": 16200.0,
+              "maximum": 0.44727,
+              "timeStamp": "2026-12-31T09:25:00Z"
+            },
+            {
+              "average": 0.012899252947015674,
+              "count": 16118.0,
+              "maximum": 0.16103299999999998,
+              "timeStamp": "2026-12-31T09:26:00Z"
+            },
+            {
+              "average": 0.012800770128922374,
+              "count": 4111.0,
+              "maximum": 0.135819,
+              "timeStamp": "2026-12-31T09:27:00Z"
+            },
+            {
+              "average": 0.013675830423116642,
+              "count": 24225.0,
+              "maximum": 0.357222,
+              "timeStamp": "2026-12-31T09:28:00Z"
+            },
+            {
+              "average": 0.013859818207816996,
+              "count": 31470.0,
+              "maximum": 0.797332,
+              "timeStamp": "2026-12-31T09:29:00Z"
+            },
+            {
+              "average": 0.01419119449811382,
+              "count": 32607.0,
+              "maximum": 0.974436,
+              "timeStamp": "2026-12-31T09:30:00Z"
+            },
+            {
+              "average": 0.01623698494043603,
+              "count": 8898.0,
+              "maximum": 1.85697,
+              "timeStamp": "2026-12-31T09:31:00Z"
+            },
+            {
+              "average": 0.013456171102349234,
+              "count": 12174.0,
+              "maximum": 0.490539,
+              "timeStamp": "2026-12-31T09:32:00Z"
+            },
+            {
+              "average": 0.013138640308641985,
+              "count": 16200.0,
+              "maximum": 0.29204399999999997,
+              "timeStamp": "2026-12-31T09:33:00Z"
+            },
+            {
+              "average": 0.013193026111111186,
+              "count": 16200.0,
+              "maximum": 0.284905,
+              "timeStamp": "2026-12-31T09:34:00Z"
+            }
+          ],
+          "metadatavalues": [
+            {
+              "name": {
+                "localizedValue": "operation",
+                "value": "operation"
+              },
+              "value": "EndSessions"
+            }
+          ]
+        },
+        {
+          "data": [
+            {
+              "timeStamp": "2026-12-31T09:20:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:21:00Z"
+            },
+            {
+              "average": 0.029011000000000002,
+              "count": 2.0,
+              "maximum": 0.033195,
+              "timeStamp": "2026-12-31T09:22:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:23:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:24:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:25:00Z"
+            },
+            {
+              "average": 0.023442,
+              "count": 2.0,
+              "maximum": 0.027457000000000002,
+              "timeStamp": "2026-12-31T09:26:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:27:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:28:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:29:00Z"
+            },
+            {
+              "average": 0.028471999999999997,
+              "count": 2.0,
+              "maximum": 0.034927,
+              "timeStamp": "2026-12-31T09:30:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:31:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:32:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:33:00Z"
+            },
+            {
+              "average": 0.030275999999999997,
+              "count": 2.0,
+              "maximum": 0.03447,
+              "timeStamp": "2026-12-31T09:34:00Z"
+            }
+          ],
+          "metadatavalues": [
+            {
+              "name": {
+                "localizedValue": "operation",
+                "value": "operation"
+              },
+              "value": "ServerStatus"
+            }
+          ]
+        },
+        {
+          "data": [
+            {
+              "timeStamp": "2026-12-31T09:20:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:21:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:22:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:23:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:24:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:25:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:26:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:27:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:28:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:29:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:30:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:31:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:32:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:33:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:34:00Z"
+            }
+          ],
+          "metadatavalues": [
+            {
+              "name": {
+                "localizedValue": "operation",
+                "value": "operation"
+              },
+              "value": "Drop"
+            }
+          ]
+        },
+        {
+          "data": [
+            {
+              "timeStamp": "2026-12-31T09:20:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:21:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:22:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:23:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:24:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:25:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:26:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:27:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:28:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:29:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:30:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:31:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:32:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:33:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:34:00Z"
+            }
+          ],
+          "metadatavalues": [
+            {
+              "name": {
+                "localizedValue": "operation",
+                "value": "operation"
+              },
+              "value": "CollStats"
+            }
+          ]
+        },
+        {
+          "data": [
+            {
+              "timeStamp": "2026-12-31T09:20:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:21:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:22:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:23:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:24:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:25:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:26:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:27:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:28:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:29:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:30:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:31:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:32:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:33:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:34:00Z"
+            }
+          ],
+          "metadatavalues": [
+            {
+              "name": {
+                "localizedValue": "operation",
+                "value": "operation"
+              },
+              "value": "Insert"
+            }
+          ]
+        },
+        {
+          "data": [
+            {
+              "timeStamp": "2026-12-31T09:20:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:21:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:22:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:23:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:24:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:25:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:26:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:27:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:28:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:29:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:30:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:31:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:32:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:33:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:34:00Z"
+            }
+          ],
+          "metadatavalues": [
+            {
+              "name": {
+                "localizedValue": "operation",
+                "value": "operation"
+              },
+              "value": "ListIndexes"
+            }
+          ]
+        },
+        {
+          "data": [
+            {
+              "timeStamp": "2026-12-31T09:20:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:21:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:22:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:23:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:24:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:25:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:26:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:27:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:28:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:29:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:30:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:31:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:32:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:33:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:34:00Z"
+            }
+          ],
+          "metadatavalues": [
+            {
+              "name": {
+                "localizedValue": "operation",
+                "value": "operation"
+              },
+              "value": "Aggregate"
+            }
+          ]
+        },
+        {
+          "data": [
+            {
+              "timeStamp": "2026-12-31T09:20:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:21:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:22:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:23:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:24:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:25:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:26:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:27:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:28:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:29:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:30:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:31:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:32:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:33:00Z"
+            },
+            {
+              "timeStamp": "2026-12-31T09:34:00Z"
+            }
+          ],
+          "metadatavalues": [
+            {
+              "name": {
+                "localizedValue": "operation",
+                "value": "operation"
+              },
+              "value": "CreateIndexes"
+            }
+          ]
+        }
+      ],
+      "type": "Microsoft.Insights/metrics",
+      "unit": "MilliSeconds"
+    }
+  ]
+}

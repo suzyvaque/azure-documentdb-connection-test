@@ -1,0 +1,103 @@
+{
+  "cost": 28,
+  "interval": "PT1M",
+  "namespace": "Microsoft.Compute/virtualMachines",
+  "resourceregion": "koreacentral",
+  "timespan": "2026-12-31T07:41:00Z/2026-12-31T07:56:00Z",
+  "value": [
+    {
+      "displayDescription": "The percentage of allocated compute units that are currently in use by the Virtual Machine(s)",
+      "errorCode": "Success",
+      "id": "/subscriptions/<subscription-id>/resourceGroups/rg-docdb-capbench-krc-20261231/providers/Microsoft.Compute/virtualMachines/mongo-01/providers/Microsoft.Insights/metrics/Percentage CPU",
+      "name": {
+        "localizedValue": "Percentage CPU",
+        "value": "Percentage CPU"
+      },
+      "resourceGroup": "rg-docdb-capbench-krc-20261231",
+      "timeseries": [
+        {
+          "data": [
+            {
+              "average": 19.755,
+              "maximum": 19.77,
+              "timeStamp": "2026-12-31T07:41:00Z"
+            },
+            {
+              "average": 19.785,
+              "maximum": 19.9,
+              "timeStamp": "2026-12-31T07:42:00Z"
+            },
+            {
+              "average": 19.85,
+              "maximum": 19.85,
+              "timeStamp": "2026-12-31T07:43:00Z"
+            },
+            {
+              "average": 10.31,
+              "maximum": 19.77,
+              "timeStamp": "2026-12-31T07:44:00Z"
+            },
+            {
+              "average": 22.64,
+              "maximum": 44.43,
+              "timeStamp": "2026-12-31T07:45:00Z"
+            },
+            {
+              "average": 44.49,
+              "maximum": 44.99,
+              "timeStamp": "2026-12-31T07:46:00Z"
+            },
+            {
+              "average": 44.5,
+              "maximum": 44.88,
+              "timeStamp": "2026-12-31T07:47:00Z"
+            },
+            {
+              "average": 22.505,
+              "maximum": 43.87,
+              "timeStamp": "2026-12-31T07:48:00Z"
+            },
+            {
+              "average": 48.3,
+              "maximum": 95.65,
+              "timeStamp": "2026-12-31T07:49:00Z"
+            },
+            {
+              "average": 96.11,
+              "maximum": 96.16,
+              "timeStamp": "2026-12-31T07:50:00Z"
+            },
+            {
+              "average": 95.975,
+              "maximum": 96.07,
+              "timeStamp": "2026-12-31T07:51:00Z"
+            },
+            {
+              "average": 59.295,
+              "maximum": 96.16,
+              "timeStamp": "2026-12-31T07:52:00Z"
+            },
+            {
+              "average": 22.76,
+              "maximum": 44.48,
+              "timeStamp": "2026-12-31T07:53:00Z"
+            },
+            {
+              "average": 44.18,
+              "maximum": 44.28,
+              "timeStamp": "2026-12-31T07:54:00Z"
+            },
+            {
+              "average": 44.35,
+              "maximum": 44.91,
+              "timeStamp": "2026-12-31T07:55:00Z"
+            }
+          ],
+          "metadatavalues": []
+        }
+      ],
+      "type": "Microsoft.Insights/metrics",
+      "unit": "Percent"
+    }
+  ]
+}
