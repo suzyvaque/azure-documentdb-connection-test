@@ -46,6 +46,43 @@ public class BenchChecks
     }
 
     [Fact]
+    public void Capacity_stage_is_invalid_when_any_fixed_rule_fails()
+    {
+        VmStage Vm(int vm, double achieved = 100, long errors = 0, double p99 = 10, double cpu = 40, double ports = 50) =>
+            new(vm, achieved, 1000, errors, 100, 0, p99, cpu, ports);
+        Assert.True(CapJudge.Judge([Vm(0), Vm(1)], 2, 200, double.NaN).Valid);
+        Assert.Contains(CapJudge.Judge([Vm(0)], 2, 100, double.NaN).Reasons, r => r.Contains("reported"));
+        Assert.Contains(CapJudge.Judge([Vm(0, achieved: 80), Vm(1)], 2, 200, double.NaN).Reasons, r => r.Contains("95 %"));
+        Assert.Contains(CapJudge.Judge([Vm(0, errors: 20), Vm(1)], 2, 200, double.NaN).Reasons, r => r.Contains("error rate"));
+        Assert.Contains(CapJudge.Judge([Vm(0, cpu: 70), Vm(1)], 2, 200, double.NaN).Reasons, r => r.Contains("CPU"));
+        Assert.Contains(CapJudge.Judge([Vm(0, ports: 91), Vm(1)], 2, 200, double.NaN).Reasons, r => r.Contains("ports"));
+        Assert.Contains(CapJudge.Judge([Vm(0, p99: 31), Vm(1)], 2, 200, 10).Reasons, r => r.Contains("3x"));
+        Assert.True(CapJudge.Judge([Vm(0, p99: 30), Vm(1)], 2, 200, 10).Valid);
+    }
+
+    [Fact]
+    public void Capacity_documents_keep_their_exact_size_after_updates()
+    {
+        Assert.Equal(CapData.InBytes, CapData.Input(12_345).ToBson().Length);
+        var output = CapData.Output(7);
+        Assert.Equal(CapData.OutBytes, output.ToBson().Length);
+        foreach (var e in CapData.Update(CapData.DoneStatus, long.MaxValue)["$set"].AsBsonDocument) output[e.Name] = e.Value;
+        Assert.Equal(CapData.OutBytes, output.ToBson().Length);
+        Assert.Equal(CapData.Docs, Enumerable.Range(0, 3).Sum(vm => CapData.Partition(3, vm).Length));
+    }
+
+    [Fact]
+    public void Plaintext_is_refused_unless_the_host_is_loopback()
+    {
+        Repro.Common.Probe.TlsGuard.Check("mongodb://127.0.0.1:27017/?tls=false");
+        Repro.Common.Probe.TlsGuard.Check("mongodb://mongo-01:27017/?tls=true");
+        Assert.Throws<ArgumentException>(() => Repro.Common.Probe.TlsGuard.Check("mongodb://mongo-01:27017/?tls=false"));
+        Assert.Throws<ArgumentException>(() => Repro.Common.Probe.TlsGuard.Check("mongodb://localhost:27017/?ssl=false"));
+        Assert.Throws<ArgumentException>(() => Repro.Common.Probe.TlsGuard.Check("mongodb://127.0.0.1:27017,10.0.0.5:27017/?replicaSet=rs0"));
+        Assert.Throws<ArgumentException>(() => new Repro.Common.Probe.RawProbe("mongodb://10.0.0.5:27017/?tls=false"));
+    }
+
+    [Fact]
     public void Gap_tracker_reports_gaps_beyond_the_interval()
     {
         var g = new Continuity.GapTracker(TimeSpan.FromMilliseconds(100));

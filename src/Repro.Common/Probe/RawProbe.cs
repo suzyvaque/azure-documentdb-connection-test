@@ -30,6 +30,7 @@ public sealed class RawProbe
     private readonly string _password;
     private readonly TimeSpan _connectTimeout;
     private readonly TimeSpan _socketTimeout;
+    private readonly bool _tls;
 
     /// <summary>Close with RST (linger 0) instead of FIN: the client keeps no TIME_WAIT entry, so high new-connection rates to one
     /// host:port aren't limited by the client's ephemeral ports (~16k ports / 240 s TIME_WAIT = ~68 connections/s sustained).</summary>
@@ -48,6 +49,9 @@ public sealed class RawProbe
         _port = url.Server.Port;
         _user = url.Username ?? throw new ArgumentException("Connection string has no user.");
         _password = url.Password ?? throw new ArgumentException("Connection string has no password.");
+        // Plaintext only when the connection string says tls=false explicitly and the host is 127.0.0.1 (local validation).
+        _tls = !(url.UseTls == false && (connectionString.Contains("tls=false", StringComparison.OrdinalIgnoreCase) || connectionString.Contains("ssl=false", StringComparison.OrdinalIgnoreCase)));
+        if (!_tls) TlsGuard.Check(connectionString);
         _connectTimeout = connectTimeout ?? TimeSpan.FromSeconds(30);
         _socketTimeout = socketTimeout ?? TimeSpan.FromSeconds(60);
     }
@@ -64,8 +68,9 @@ public sealed class RawProbe
 
     /// <param name="endpoint">Connect to this host:port instead of the connection string's (e.g. the current replica-set primary).</param>
     /// <param name="hold">Called after a successful first query, before the connection is closed (keeps it open while it runs).</param>
+    /// <param name="onOpened">Called with the phase timings right after the first query, before <paramref name="hold"/>.</param>
     public async Task<RawProbeResult> RunAsync(string database, string collection, string reqId, CancellationToken ct = default,
-        DnsEndPoint? endpoint = null, Func<Stream, CancellationToken, Task>? hold = null)
+        DnsEndPoint? endpoint = null, Func<Stream, CancellationToken, Task>? hold = null, Action<PhaseTimings>? onOpened = null)
     {
         double? dns = null, tcp = null, tls = null, hello = null, sasl = null, query = null;
         var total = Stopwatch.StartNew();
@@ -75,7 +80,7 @@ public sealed class RawProbe
         var port = 0;
         var found = false;
         Socket? socket = null;
-        SslStream? ssl = null;
+        Stream? ssl = null;
 
         try
         {
@@ -119,10 +124,15 @@ public sealed class RawProbe
             // TLS
             phase = "TLS";
             sw.Restart();
-            ssl = new SslStream(new NetworkStream(socket, ownsSocket: true), leaveInnerStreamOpen: false);
-            using (var cts = Timeout(_connectTimeout, ct))
-                await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = target }, cts.Token).ConfigureAwait(false);
-            tls = sw.Elapsed.TotalMilliseconds;
+            if (_tls)
+            {
+                var s = new SslStream(new NetworkStream(socket, ownsSocket: true), leaveInnerStreamOpen: false);
+                ssl = s;
+                using (var cts = Timeout(_connectTimeout, ct))
+                    await s.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = target }, cts.Token).ConfigureAwait(false);
+                tls = sw.Elapsed.TotalMilliseconds;
+            }
+            else ssl = new NetworkStream(socket, ownsSocket: true);
 
             // hello
             phase = "hello";
@@ -165,6 +175,7 @@ public sealed class RawProbe
             }
             query = sw.Elapsed.TotalMilliseconds;
             total.Stop();
+            onOpened?.Invoke(new PhaseTimings(dns, tcp, tls, hello, sasl, query, total.Elapsed.TotalMilliseconds));
             if (hold is not null)
             {
                 phase = "hold";

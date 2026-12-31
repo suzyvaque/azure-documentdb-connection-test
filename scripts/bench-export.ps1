@@ -11,6 +11,8 @@
     serverCpuPct / serverMemPct / serverIops (null from the client) are filled per bench.step / bench.probe with the max
     over [startUtc, endUtc] widened to whole minutes: docdb from AzureMetrics (Maximum of CpuPercent / MemoryPercent /
     IOPS of the DOCDB-BENCH-* cluster), mongo from Perf (max across mongo-* nodes; IOPS = sum over data disks).
+    serverMemGiB = serverMemPct x the tier memory (M50 32, M60 64, M80 128 GiB). bench.verdict (capacity-test stage
+    verdicts) is exported as well.
     No resource or computer names are written. Missing tables / rows leave the values null.
     Windows PowerShell 5.1 compatible.
 
@@ -136,7 +138,7 @@ $toTxt = $untilUtc.ToString('yyyy-MM-ddTHH:mm:ssZ')
 $kql = @"
 ReproEvents_CL
 | where TimeGenerated between (datetime($fromTxt) .. datetime($toTxt))
-| where phase in ("bench.step", "bench.result", "bench.probe")
+| where phase in ("bench.step", "bench.result", "bench.probe", "bench.verdict")
 | project tsUtc, phase, runId, vm, extraJson = tostring(extra)
 | order by tsUtc asc
 "@
@@ -225,6 +227,13 @@ function Add-ServerMetrics($Extra) {
         if ($prop -and $null -ne $prop.Value) { continue }
         $v = Get-WindowMax -M $serverMetrics[$sys] -Metric $pair[1] -Start $s -End $e
         if ($null -ne $v) { $Extra | Add-Member -Force -NotePropertyName $pair[0] -NotePropertyValue ([math]::Round($v, 2)); $hit = $true }
+    }
+    # Memory in GiB = % x the tier's memory (DocumentDB M50/M60/M80 = 32/64/128 GiB; the MongoDB VM is labelled with the
+    # tier of the same memory, e.g. D8as_v6 = 32 GiB -> M50). Unknown tiers leave it null.
+    $memProp = $Extra.PSObject.Properties['serverMemPct']
+    $tierGiB = @{ M50 = 32; M60 = 64; M80 = 128 }["$($Extra.tier)".ToUpperInvariant()]
+    if ($memProp -and $null -ne $memProp.Value -and $tierGiB -and -not $Extra.PSObject.Properties['serverMemGiB']) {
+        $Extra | Add-Member -Force -NotePropertyName 'serverMemGiB' -NotePropertyValue ([math]::Round([double]$memProp.Value / 100 * $tierGiB, 2))
     }
     if ($hit) { $script:Enriched++ }
 }

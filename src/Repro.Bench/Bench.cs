@@ -31,6 +31,7 @@ public sealed class Bench : IAsyncDisposable
     private Bench(ReproRun run, string system, string tier, string ha, string id, int runNo, string conn)
     {
         Run = run; System = system; Tier = tier; Ha = ha; Id = id; RunNo = runNo; Conn = conn;
+        Repro.Common.Probe.TlsGuard.Check(conn);
         _driver = new Repro.Common.Driver.DriverEventLogger(run.Log);
     }
 
@@ -112,6 +113,7 @@ public sealed class Bench : IAsyncDisposable
     private Dictionary<string, object?> Common(string suite) => new()
     {
         ["system"] = System, ["tier"] = Tier, ["ha"] = Ha, ["suite"] = suite, ["id"] = Id, ["runNo"] = RunNo, ["test"] = Test,
+        ["codeCommit"] = CapCoord.CodeCommit.Value,
     };
 
     public void Step(StepSummary s, string variant, int step, int inflight, double? targetRate = null, IDictionary<string, object?>? phases = null, IDictionary<string, object?>? more = null)
@@ -254,6 +256,31 @@ public sealed class LatencyHistogram
         return new StepSummary(startUtc, endUtc, (endUtc - startUtc).TotalSeconds, n, ErrorCount,
             new Dictionary<string, long>(_errors), n == 0 ? double.NaN : sum / n,
             Percentile(50), Percentile(95), Percentile(99), Percentile(99.9), n == 0 ? double.NaN : max, cpuPct);
+    }
+}
+
+/// <summary>Whole-machine CPU % since the last Reset (Windows GetSystemTimes; NaN elsewhere). Judges "load VM CPU &lt; 70 %".</summary>
+public sealed class SystemCpuMeter
+{
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+
+    private long _idle, _kernel, _user;
+
+    public SystemCpuMeter() => Reset();
+
+    public void Reset()
+    {
+        if (OperatingSystem.IsWindows()) GetSystemTimes(out _idle, out _kernel, out _user);
+    }
+
+    public double Percent()
+    {
+        if (!OperatingSystem.IsWindows() || !GetSystemTimes(out var i, out var k, out var u)) return double.NaN;
+        // Kernel time includes idle time.
+        var total = (k - _kernel) + (u - _user);
+        return total <= 0 ? 0 : 100.0 * (total - (i - _idle)) / total;
     }
 }
 

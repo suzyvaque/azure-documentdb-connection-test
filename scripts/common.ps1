@@ -36,6 +36,8 @@ function Import-ReproEnv {
         if (-not $cfg[$req]) { throw "$(Split-Path -Leaf $path): $req is empty." }
     }
     Write-Host ("Lab config: {0} -> {1} in {2}" -f $(if ($script:ConfigName) { $script:ConfigName } else { '(default)' }), $cfg.REPRO_RESOURCE_GROUP, $cfg.REPRO_LOCATION) -ForegroundColor Cyan
+    # Optional: a config whose resources carry another purpose tag (capacity-test RG: purpose=capbench).
+    if ($cfg.REPRO_PURPOSE_TAG) { $script:PurposeTag = $cfg.REPRO_PURPOSE_TAG }
     return $cfg
 }
 

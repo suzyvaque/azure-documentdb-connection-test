@@ -40,6 +40,15 @@ public static class Program
         S / A - continuity probe during a transition
           probe --transition "S4 M40->M50 HA on" [--duration-min 60] [--retry-writes false] [--clients 4] [--interval-ms 100]
                 [--newconn-ms 1000] [--stop-file C:\repro-jobs\probe-stop.flag]
+        C - capacity tests (DocumentDB tiers vs MongoDB; synthetic numbers, not customer operations)
+          Multi-VM: every VM gets the same --start-utc 2027-01-05T01:00:00Z --run-key <id> --load-vm-count N and its own --vm-index i.
+          Use --deadline-kst none for runs that cross 23:30 KST.
+          cseed [--mode seed|reset|verify]   20,000 x 48 KiB inputs + 20,000 x 512 B outputs, {ReqId:1} (bench_cap_in / bench_cap_out)
+          cgate [--connections 1000] [--tasks 100]   go/no-go: TLS+auth, own connection per task and cleanup, reads, MatchedCount == 1 (exit 1 = stop)
+          ca  [--stages 5000,10000,20000,30000,40000,50000] [--max-total 50000] [--hold-sec 60] [--open-rate 200] [--sample-rate 20]
+              held connections, cumulative stages (rates are TOTAL across VMs); stops at the first invalid stage
+          cb  [--rates 135,270,540] [--step-sec 180] [--warmup-sec 60] [--gap-sec 60] [--calc-ms 200] [--repeat-best true]
+              task throughput, open loop; 1080 needs 3 VMs; the best valid step is repeated once
         """;
 
     public static async Task<int> Main(string[] argv)
@@ -73,6 +82,10 @@ public static class Program
                 "q16" => await Queries.Q16Async(a),
                 "m2" => await Queries.M2Async(a),
                 "probe" => await Continuity.ProbeAsync(a),
+                "cseed" => await Capacity.SeedAsync(a),
+                "cgate" => await Capacity.GateAsync(a),
+                "ca" => await Capacity.AAsync(a),
+                "cb" => await Capacity.BAsync(a),
                 "drop" => await DropAsync(a),
                 "colls" => await CollsAsync(a),
                 _ => Help(),

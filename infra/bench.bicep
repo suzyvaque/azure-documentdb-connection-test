@@ -22,6 +22,8 @@ param keyVaultName string = 'kv-repro-${suffix}'
 param privateDnsZoneName string = 'privatelink.mongocluster.cosmos.azure.com'
 
 // ---------- DocumentDB (new 1-shard cluster) ----------
+@description('false = MongoDB only (the capacity-test RG gets its benchmark cluster from main.bicep with docdbClusterPrefix docdb-bench).')
+param deployDocdb bool = true
 param docdbAdminUser string = 'reproadmin'
 @secure()
 param docdbAdminPassword string
@@ -72,7 +74,7 @@ var mongoHosts = join(map(mongoNames, n => '${n}:27017'), ',')
 var mongoUserInfo = '${uriComponent(mongoAdminUser)}:${uriComponent(mongoAdminPassword)}'
 var dcrLinux = loadJsonContent('../monitoring/dcr/perf-linux.json')
 
-module docdb 'modules/docdb.bicep' = {
+module docdb 'modules/docdb.bicep' = if (deployDocdb) {
   name: 'bench-docdb'
   params: {
     location: location
@@ -192,5 +194,5 @@ module mongo 'modules/mongovm.bicep' = [for (name, i) in mongoNames: {
   }
 }]
 
-output clusterName string = docdb.outputs.clusterName
+output clusterName string = deployDocdb ? docdb!.outputs.clusterName : ''
 output mongoNodeNames array = mongoNames

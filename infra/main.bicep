@@ -44,6 +44,10 @@ param docdbHaMode string = 'ZoneRedundantPreferred'
 @description('Empty = latest server version.')
 param docdbServerVersion string = ''
 param privateDnsZoneName string = 'privatelink.mongocluster.cosmos.azure.com'
+@description('Cluster name = <docdbClusterPrefix>-<suffix>. docdb-bench + docdbKvNamePrefix bench-docdb + docdbExtraTags {benchPart: true} makes this cluster the capability-benchmark cluster (capacity test RG).')
+param docdbClusterPrefix string = 'docdb-repro'
+param docdbKvNamePrefix string = 'docdb'
+param docdbExtraTags object = {}
 
 // ---------- VMs ----------
 param vmAdminUser string = 'reproadmin'
@@ -62,7 +66,7 @@ param setupScriptUrl string = 'https://raw.githubusercontent.com/suzyvaque/azure
 @description('Object ID of the user who gets Grafana Admin. Keep the real value in parameters.local.json only.')
 param adminObjectId string
 
-var clusterName = 'docdb-repro-${suffix}'
+var clusterName = '${docdbClusterPrefix}-${suffix}'
 var keyVaultName = 'kv-repro-${suffix}'
 var grafanaName = 'amg-repro-${suffix}'
 var automationName = 'aa-repro-${suffix}'
@@ -131,7 +135,7 @@ module docdb 'modules/docdb.bicep' = {
   dependsOn: [ network, monitoring, keyvault ]
   params: {
     location: location
-    tags: tags
+    tags: union(tags, docdbExtraTags)
     clusterName: clusterName
     adminUser: docdbAdminUser
     adminPassword: docdbAdminPassword
@@ -145,6 +149,7 @@ module docdb 'modules/docdb.bicep' = {
     privateDnsZoneName: privateDnsZoneName
     workspaceId: workspaceId
     keyVaultName: keyVaultName
+    secretPrefix: docdbKvNamePrefix
   }
 }
 
