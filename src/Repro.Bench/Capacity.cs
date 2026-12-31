@@ -201,6 +201,8 @@ public sealed class CapCoord
 }
 
 /// <summary>Once per second: whole-VM CPU, ephemeral ports, connections to the target, plus test counters (bench.sec events, UTC).</summary>
+// TODO(capbench-next): keep the raw 1-second samples. bench.sec events were not in the 2026-12-31 export, so per-second load-VM CPU
+// (duration/frequency of 100 % spikes) could not be checked afterwards. Write each stage's rows to a local CSV and include bench.sec in the export.
 public sealed class SecondSampler : IDisposable
 {
     private sealed record Row(DateTime Utc, double Cpu, double PortsPct, int ToTarget, double Level);
@@ -283,6 +285,8 @@ public sealed class CapTaskRunner
         _calc = calc;
     }
 
+    // TODO(capbench-next): record per-phase times (connect TCP/TLS/auth, read, update x2, cleanup, calculation) as histograms and
+    // fill the step's "phases" field; only the total was recorded on 2026-12-31, so p99 tail latency could not be attributed.
     /// <returns>Total task time in ms.</returns>
     /// <param name="beforeCleanup">Called once the task's work is done, before its cluster is unregistered and disposed
     /// (used to count the connections one task holds, driver monitors included).</param>
@@ -599,7 +603,7 @@ public static class Capacity
                 ["maxVmCpuPct"] = Bench.R(v.MaxCpu), ["maxPortsPct"] = Bench.R(v.MaxPortsPct), ["vmsReported"] = reported, ["system"] = b.System, ["tier"] = b.Tier, ["ha"] = b.Ha,
             },
         });
-        var line = $"{test} stage {stage} (target {target:0}): {(v.Valid ? "VALID" : "INVALID - " + string.Join("; ", v.Reasons))}. {detail}, errors {v.ErrorPct:0.##} %, max load-VM CPU {v.MaxCpu:0} %, ports {v.MaxPortsPct:0} %.";
+        var line = $"{test} stage {stage} (target {target:0}): {(v.Valid ? "VALID" : "INVALID - " + string.Join("; ", v.Reasons))}. {detail}, errors {v.ErrorPct:0.##} %, load-VM CPU (stage avg, max of VMs) {v.MaxCpu:0} %, ports {v.MaxPortsPct:0} %.";
         if (v.Valid) b.Log.Result(line); else b.Log.Warn(line);
     }
 
