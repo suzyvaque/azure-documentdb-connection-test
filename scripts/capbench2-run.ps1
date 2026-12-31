@@ -166,6 +166,12 @@ function Invoke-Test {
     $t0 = [DateTime]::UtcNow
     Log "$Config $Name start (VMs $($Vms -join ','); $BenchArgs$(if ($Multi) { "; start $startAt" }))."
     $o = Start-LoadJobs $jobs
+    $missing = @($Vms | Where-Object { ($o -notmatch ("Started job '{0}' on {1}\." -f [regex]::Escape($Name), [regex]::Escape($_))) -and -not (Test-Path "\\$_\repro-jobs\$Name.log") })
+    if ($missing) {
+        Log "$Config $Name launch not confirmed on $($missing -join ','); retrying once." -Err
+        $retry = @{}; foreach ($v in $missing) { $retry[$v] = $jobs[$v] }
+        $o += Start-LoadJobs $retry
+    }
     Add-Content -Encoding UTF8 (Join-Path $Out "jobs\$Name.launch.txt") $o
     $seen = 0; $done = @{}; $result = $null
     $hardStop = $t0.AddMinutes([Math]::Max(30, $EstMin * 2))
@@ -309,14 +315,20 @@ git checkout -q -B $Branch origin/$Branch 2>&1 | Out-Null
 'TWD ' + (Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters -Name TcpTimedWaitDelay -ErrorAction SilentlyContinue).TcpTimedWaitDelay
 'SMB ' + @(Get-SmbShare | Where-Object Name -in 'repro-l','repro-jobs').Count
 "@
-    $r = Invoke-VmScriptParallel -Cfg $cfg -VmNames $LoadVms -Script $check -TimeoutSec 900
-    $bad = @()
-    foreach ($v in $LoadVms) {
-        $txt = "$($r[$v])"
-        Add-Content -Encoding UTF8 (Join-Path $Out 'prep-check.txt') "== $v`n$txt"
-        $ok = ($txt -match "HEAD $($S.commit)") -and ($txt -match 'Build succeeded') -and ($txt -match 'PORTS 1025\+64510') -and ($txt -match 'CA [1-9]') -and ($txt -match 'SMB 2')
-        Log ("Prep check $($v): " + $(if ($ok) { 'OK' } else { 'FAILED' }) + ' | ' + (($txt -split "`n" | Where-Object { $_ -match '^(HEAD|BUILD|PORTS|CA|TWD|SMB)' } | ForEach-Object { $_.Trim() }) -join ' | ')) -Err:(-not $ok)
-        if (-not $ok) { $bad += $v }
+    # A run-command can come back empty (e.g. a concurrent run-command on the VM): retry the failed VMs up to 3 times.
+    $bad = $LoadVms
+    for ($attempt = 1; $attempt -le 3 -and $bad; $attempt++) {
+        if ($attempt -gt 1) { Start-Sleep 60 }
+        $r = Invoke-VmScriptParallel -Cfg $cfg -VmNames $bad -Script $check -TimeoutSec 900
+        $next = @()
+        foreach ($v in $bad) {
+            $txt = "$($r[$v])"
+            Add-Content -Encoding UTF8 (Join-Path $Out 'prep-check.txt') "== $v (attempt $attempt)`n$txt"
+            $ok = ($txt -match "HEAD $($S.commit)") -and ($txt -match 'Build succeeded') -and ($txt -match 'PORTS 1025\+64510') -and ($txt -match 'CA [1-9]') -and ($txt -match 'SMB 2')
+            Log ("Prep check $($v) (attempt $attempt): " + $(if ($ok) { 'OK' } else { 'FAILED' }) + ' | ' + (($txt -split "`n" | Where-Object { $_ -match '^(HEAD|BUILD|PORTS|CA|TWD|SMB)' } | ForEach-Object { $_.Trim() }) -join ' | ')) -Err:(-not $ok)
+            if (-not $ok) { $next += $v }
+        }
+        $bad = $next
     }
     if ($bad) { throw "Prep check failed on $($bad -join ', ')." }
     Connect-Shares
