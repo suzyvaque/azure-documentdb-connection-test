@@ -44,7 +44,7 @@ New-Item -ItemType Directory -Force $Out, "$Out\raw", "$Out\metrics", "$Out\jobs
 
 # ---------------------------------------------------------------- status
 $statusFile = Join-Path $Out 'status.json'
-$st = if (Test-Path $statusFile) { Get-Content -Raw $statusFile | ConvertFrom-Json } else { $null }
+$st = if (Test-Path $statusFile) { Get-Content -Raw -Encoding UTF8 $statusFile | ConvertFrom-Json } else { $null }
 $S = [ordered]@{
     runStartedKst = $(if ($st -and $st.runStartedKst) { $st.runStartedKst } else { $null })
     phase = ''; config = ''; test = ''; stage = ''; lastError = $(if ($st) { $st.lastError } else { $null })
