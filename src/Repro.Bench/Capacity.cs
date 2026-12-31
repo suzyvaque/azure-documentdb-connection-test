@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
+using System.Net.Security;
 using MongoDB.Bson;
 using MongoDB.Driver;
 using MongoDB.Driver.Core.Events;
@@ -73,47 +74,91 @@ public static class CapData
     }
 }
 
-/// <summary>Load-VM-side numbers of one stage on one VM, exchanged through bench_control.</summary>
-public sealed record VmStage(int Vm, double Achieved, long Attempts, long Errors, long SampleAttempts, long SampleErrors, double P99, double CpuAvg, double PortsPctMax);
+/// <summary>Load-VM-side numbers of one stage on one VM, exchanged through bench_control.
+/// CpuAvg = mean of the VM's 1-second whole-VM CPU samples in the measured window; CpuP95 = their 95th percentile (nearest rank).</summary>
+public sealed record VmStage(int Vm, double Achieved, long Attempts, long Errors, long SampleAttempts, long SampleErrors, double P99, double CpuAvg, double PortsPctMax, double CpuP95 = double.NaN);
 
-public sealed record StageVerdict(bool Valid, IReadOnlyList<string> Reasons, double Achieved, double ErrorPct, double SampleErrorPct, double MaxP99, double MaxCpu, double MaxPortsPct);
+/// <param name="LoadGenValid">Load-generator conditions hold on every VM (CPU avg, CPU 1-s p95, ports, all VMs reported).</param>
+/// <param name="Success">Stage success conditions hold (achieved, errors, p99). Judged even when the load generator is invalid, but then it says nothing about the DB.</param>
+public sealed record StageVerdict(bool Valid, IReadOnlyList<string> Reasons, double Achieved, double ErrorPct, double SampleErrorPct, double MaxP99, double MaxCpu, double MaxPortsPct,
+    bool LoadGenValid = true, bool Success = true, IReadOnlyList<string>? LoadGenReasons = null, IReadOnlyList<string>? FailReasons = null, double MaxCpuP95 = double.NaN);
 
-/// <summary>Stage validity, fixed before the run (docs: test design). A stage is valid only if every rule holds.</summary>
+/// <summary>
+/// Stage judgment v2, fixed before the run (docs\capbench-design.ko.md §6 and §13). A stage is Valid only if the load generator is valid AND it succeeded.
+/// Load generator (every VM): stage-average CPU &lt; 70 %, 1-second CPU p95 &lt; 90 %, dynamic ports in use &lt; 90 %. Otherwise "load-generator limit".
+/// Success: achieved &gt;= 95 % of target, error rate &lt; 0.1 %, p99 &lt;= limit (B: fixed ms; A: 3x the first valid stage).
+/// </summary>
 public static class CapJudge
 {
     public const double MinAchievedRatio = 0.95;
-    public const double MaxErrorRate = 0.01;
+    public const double MaxErrorRate = 0.001;
     public const double MaxVmCpuPct = 70;
+    public const double MaxVmCpuP95Pct = 90;
     public const double MaxPortsPct = 90;
     public const double MaxP99Factor = 3;
 
-    /// <param name="target">Total target over all VMs (A: connections held, B: tasks/s started).</param>
-    /// <param name="refP99">p99 of the first valid stage (NaN while none is valid yet).</param>
-    public static StageVerdict Judge(IReadOnlyList<VmStage> vms, int expectedVms, double target, double refP99)
+    /// <summary>Nearest-rank percentile of finite values (NaN when empty).</summary>
+    public static double Percentile(IEnumerable<double> values, double p)
     {
-        var reasons = new List<string>();
+        var v = values.Where(double.IsFinite).OrderBy(x => x).ToArray();
+        if (v.Length == 0) return double.NaN;
+        var rank = (int)Math.Ceiling(p / 100 * v.Length);
+        return v[Math.Clamp(rank - 1, 0, v.Length - 1)];
+    }
+
+    /// <param name="target">Total target over all VMs (A: connections held, B: tasks/s started).</param>
+    /// <param name="refP99">A: p99 of the first valid stage (NaN while none is valid yet); limit = 3x.</param>
+    /// <param name="p99LimitMs">B: fixed task p99 limit in ms (overrides refP99).</param>
+    public static StageVerdict Judge(IReadOnlyList<VmStage> vms, int expectedVms, double target, double refP99, double p99LimitMs = double.NaN)
+    {
+        var gen = new List<string>();
+        var fail = new List<string>();
         var reported = vms.Select(v => v.Vm).Distinct().Count();
-        if (reported < expectedVms) reasons.Add($"only {reported} of {expectedVms} load VMs reported");
+        if (reported < expectedVms) gen.Add($"only {reported} of {expectedVms} load VMs reported");
+        var maxCpu = vms.Where(v => double.IsFinite(v.CpuAvg)).Select(v => v.CpuAvg).DefaultIfEmpty(0).Max();
+        if (maxCpu >= MaxVmCpuPct) gen.Add($"load-VM CPU stage avg {maxCpu:0.#} % >= {MaxVmCpuPct} % (max of VMs)");
+        var maxP95 = vms.Where(v => double.IsFinite(v.CpuP95)).Select(v => v.CpuP95).DefaultIfEmpty(double.NaN).Max();
+        if (maxP95 >= MaxVmCpuP95Pct) gen.Add($"load-VM CPU 1-s p95 {maxP95:0.#} % >= {MaxVmCpuP95Pct} % (max of VMs)");
+        var maxPorts = vms.Select(v => v.PortsPctMax).DefaultIfEmpty(0).Max();
+        if (maxPorts >= MaxPortsPct) gen.Add($"dynamic ports {maxPorts:0.#} % in use >= {MaxPortsPct} %");
+
         var achieved = vms.Sum(v => v.Achieved);
-        if (achieved < target * MinAchievedRatio) reasons.Add($"achieved {achieved:0.#} < 95 % of target {target:0.#}");
+        if (achieved < target * MinAchievedRatio) fail.Add($"achieved {achieved:0.#} < 95 % of target {target:0.#}");
         var attempts = vms.Sum(v => v.Attempts);
         var errPct = attempts > 0 ? 100.0 * vms.Sum(v => v.Errors) / attempts : 0;
-        if (errPct >= MaxErrorRate * 100) reasons.Add($"error rate {errPct:0.##} % >= 1 %");
+        if (errPct >= MaxErrorRate * 100) fail.Add($"error rate {errPct:0.###} % >= {MaxErrorRate * 100} %");
         var sAttempts = vms.Sum(v => v.SampleAttempts);
         var sErrPct = sAttempts > 0 ? 100.0 * vms.Sum(v => v.SampleErrors) / sAttempts : 0;
-        if (sErrPct >= MaxErrorRate * 100) reasons.Add($"sample error rate {sErrPct:0.##} % >= 1 %");
-        var maxCpu = vms.Where(v => double.IsFinite(v.CpuAvg)).Select(v => v.CpuAvg).DefaultIfEmpty(0).Max();
-        if (maxCpu >= MaxVmCpuPct) reasons.Add($"load VM CPU {maxCpu:0.#} % >= 70 %");
-        var maxPorts = vms.Select(v => v.PortsPctMax).DefaultIfEmpty(0).Max();
-        if (maxPorts > MaxPortsPct) reasons.Add($"ephemeral ports {maxPorts:0.#} % in use > 90 %");
+        if (sErrPct >= MaxErrorRate * 100) fail.Add($"sample error rate {sErrPct:0.###} % >= {MaxErrorRate * 100} %");
         var p99s = vms.Where(v => double.IsFinite(v.P99)).Select(v => v.P99).ToArray();
         var maxP99 = p99s.Length > 0 ? p99s.Max() : double.NaN;
-        if (p99s.Length == 0 && attempts + sAttempts > 0) reasons.Add("no successful operation to measure p99");
-        if (double.IsFinite(refP99) && refP99 > 0 && maxP99 > MaxP99Factor * refP99) reasons.Add($"p99 {maxP99:0.#} ms > 3x first valid stage p99 {refP99:0.#} ms");
-        return new StageVerdict(reasons.Count == 0, reasons, achieved, errPct, sErrPct, maxP99, maxCpu, maxPorts);
+        if (p99s.Length == 0 && attempts + sAttempts > 0) fail.Add("no successful operation to measure p99");
+        if (double.IsFinite(p99LimitMs) && p99LimitMs > 0)
+        {
+            if (maxP99 > p99LimitMs) fail.Add($"p99 {maxP99:0.#} ms > limit {p99LimitMs:0.#} ms");
+        }
+        else if (double.IsFinite(refP99) && refP99 > 0 && maxP99 > MaxP99Factor * refP99) fail.Add($"p99 {maxP99:0.#} ms > 3x first valid stage p99 {refP99:0.#} ms");
+
+        var reasons = gen.Select(r => "load generator: " + r).Concat(fail).ToList();
+        return new StageVerdict(reasons.Count == 0, reasons, achieved, errPct, sErrPct, maxP99, maxCpu, maxPorts, gen.Count == 0, fail.Count == 0, gen, fail, maxP95);
+    }
+
+    /// <summary>
+    /// B ceiling rule: walking the stages in order, the first stage that is load-generator-valid but fails success sets the DB ceiling to the last
+    /// successful stage before it. A load-generator-invalid stage first (or no failure at all) leaves the ceiling unconfirmed.
+    /// </summary>
+    public static (string Kind, int Ceiling, int FirstInvalid, string Reason) Ceiling(IReadOnlyList<(int Rate, StageVerdict V)> stages)
+    {
+        var lastOk = 0;
+        foreach (var (rate, v) in stages)
+        {
+            if (!v.LoadGenValid) return ("unconfirmed:load-generator", lastOk, rate, string.Join("; ", v.LoadGenReasons ?? []));
+            if (!v.Success) return ("db", lastOk, rate, string.Join("; ", v.FailReasons ?? []));
+            lastOk = rate;
+        }
+        return ("unconfirmed:all-passed", lastOk, 0, "every planned stage passed");
     }
 }
-
 /// <summary>Shared schedule and per-stage verdict exchange across load VMs (same --start-utc / --run-key on every VM).</summary>
 public sealed class CapCoord
 {
@@ -177,7 +222,7 @@ public sealed class CapCoord
         {
             { "_id", $"{RunKey}|{test}|{stage}|{Vm}" }, { "runKey", RunKey }, { "test", test }, { "stage", stage }, { "vm", Vm },
             { "achieved", mine.Achieved }, { "attempts", mine.Attempts }, { "errors", mine.Errors }, { "sampleAttempts", mine.SampleAttempts },
-            { "sampleErrors", mine.SampleErrors }, { "p99", mine.P99 }, { "cpuAvg", mine.CpuAvg }, { "portsPctMax", mine.PortsPctMax }, { "extra", extra },
+            { "sampleErrors", mine.SampleErrors }, { "p99", mine.P99 }, { "cpuAvg", mine.CpuAvg }, { "cpuP95", mine.CpuP95 }, { "portsPctMax", mine.PortsPctMax }, { "extra", extra },
         };
         try { await ctl.ReplaceOneAsync(new BsonDocument("_id", doc["_id"]), doc, new ReplaceOptions { IsUpsert = true }, ct).ConfigureAwait(false); }
         catch (Exception ex) when (ex is not OperationCanceledException) { log.Warn($"bench_control write failed ({ex.GetType().Name}); other VMs will see this VM as missing."); }
@@ -190,7 +235,7 @@ public sealed class CapCoord
             {
                 var docs = await ctl.Find(new BsonDocument { { "runKey", RunKey }, { "test", test }, { "stage", stage } }).ToListAsync(ct).ConfigureAwait(false);
                 all = docs.Select(d => new VmStage(d["vm"].ToInt32(), d["achieved"].ToDouble(), d["attempts"].ToInt64(), d["errors"].ToInt64(), d["sampleAttempts"].ToInt64(),
-                    d["sampleErrors"].ToInt64(), d["p99"].ToDouble(), d["cpuAvg"].ToDouble(), d["portsPctMax"].ToDouble())).ToList();
+                    d["sampleErrors"].ToInt64(), d["p99"].ToDouble(), d["cpuAvg"].ToDouble(), d["portsPctMax"].ToDouble(), d.GetValue("cpuP95", double.NaN).ToDouble())).ToList();
                 if (all.All(v => v.Vm != Vm)) all.Add(mine);
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { log.Warn($"bench_control read failed ({ex.GetType().Name})."); }
@@ -200,9 +245,11 @@ public sealed class CapCoord
     }
 }
 
-/// <summary>Once per second: whole-VM CPU, ephemeral ports, connections to the target, plus test counters (bench.sec events, UTC).</summary>
-// TODO(capbench-next): keep the raw 1-second samples. bench.sec events were not in the 2026-12-31 export, so per-second load-VM CPU
-// (duration/frequency of 100 % spikes) could not be checked afterwards. Write each stage's rows to a local CSV and include bench.sec in the export.
+/// <summary>
+/// Once per second: whole-VM CPU, dynamic ports, connections to the target, plus test counters (bench.sec events, UTC).
+/// Raw rows are also written to "&lt;log stem&gt;.sec.csv" next to the JSONL log (utc, stage, cpu, ports, connections, level), so the
+/// 1-second distribution can be checked after the run.
+/// </summary>
 public sealed class SecondSampler : IDisposable
 {
     private sealed record Row(DateTime Utc, double Cpu, double PortsPct, int ToTarget, double Level);
@@ -210,9 +257,23 @@ public sealed class SecondSampler : IDisposable
     private readonly List<Row> _rows = [];
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _loop;
+    private readonly StreamWriter? _csv;
+    private volatile string _stage = "idle";
+
+    public string? CsvPath { get; }
+
+    /// <summary>Label written to the CSV rows from now on (e.g. "B-a-3-405").</summary>
+    public string Stage { set => _stage = value; }
 
     public SecondSampler(Bench b, string test, int targetPort, Func<double> level, Func<IDictionary<string, object?>> counters)
     {
+        try
+        {
+            CsvPath = Path.ChangeExtension(b.Log.JsonlPath, $".{test}.sec.csv");
+            _csv = new StreamWriter(new FileStream(CsvPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite), new System.Text.UTF8Encoding(false)) { AutoFlush = true };
+            if (_csv.BaseStream.Position == 0) _csv.WriteLine("utc,stage,vmCpuPct,ephemeralInUse,ephemeralMax,portsPct,toTarget,established,timeWait,level");
+        }
+        catch (Exception ex) { b.Log.Warn($"Per-second CSV not written ({ex.GetType().Name}); bench.sec events still are."); _csv = null; CsvPath = null; }
         _loop = Task.Run(async () =>
         {
             var cpu = new SystemCpuMeter();
@@ -226,11 +287,20 @@ public sealed class SecondSampler : IDisposable
                     var tcp = HostStats.Tcp(targetPort);
                     var ports = tcp.EphemeralMax > 0 ? 100.0 * tcp.EphemeralInUse / tcp.EphemeralMax : 0;
                     var lv = level();
-                    var row = new Row(DateTime.UtcNow, c, ports, tcp.ToDocDb, lv);
+                    var now = DateTime.UtcNow;
+                    var row = new Row(now, c, ports, tcp.ToDocDb, lv);
                     lock (_rows) _rows.Add(row);
+                    var ic = CultureInfo.InvariantCulture;
+                    try
+                    {
+                        _csv?.WriteLine(string.Join(",", now.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", ic), _stage, double.IsFinite(c) ? c.ToString("0.0", ic) : "",
+                            tcp.EphemeralInUse.ToString(ic), tcp.EphemeralMax.ToString(ic), ports.ToString("0.00", ic), tcp.ToDocDb.ToString(ic),
+                            tcp.Established.ToString(ic), tcp.TimeWait.ToString(ic), lv.ToString("0.#", ic)));
+                    }
+                    catch { }
                     var x = new Dictionary<string, object?>
                     {
-                        ["test"] = test, ["vmCpuPct"] = double.IsFinite(c) ? Math.Round(c, 1) : null, ["ephemeralInUse"] = tcp.EphemeralInUse, ["ephemeralMax"] = tcp.EphemeralMax,
+                        ["test"] = test, ["stage"] = _stage, ["vmCpuPct"] = double.IsFinite(c) ? Math.Round(c, 1) : null, ["ephemeralInUse"] = tcp.EphemeralInUse, ["ephemeralMax"] = tcp.EphemeralMax,
                         ["portsPct"] = Math.Round(ports, 1), ["toTarget"] = tcp.ToDocDb, ["established"] = tcp.Established, ["timeWait"] = tcp.TimeWait,
                     };
                     foreach (var kv in counters()) x[kv.Key] = kv.Value;
@@ -241,13 +311,15 @@ public sealed class SecondSampler : IDisposable
         });
     }
 
-    public (double CpuAvg, double CpuMax, double PortsPctMax, double LevelAvg, int ToTargetMax) Window(DateTime fromUtc, DateTime toUtc)
+    /// <summary>CPU avg / max / p95 (nearest rank) of the 1-second samples in (from, to].</summary>
+    public (double CpuAvg, double CpuMax, double PortsPctMax, double LevelAvg, int ToTargetMax, double CpuP95, int Samples) Window(DateTime fromUtc, DateTime toUtc)
     {
         Row[] w;
         lock (_rows) w = _rows.Where(r => r.Utc > fromUtc && r.Utc <= toUtc).ToArray();
-        if (w.Length == 0) return (double.NaN, double.NaN, 0, 0, 0);
+        if (w.Length == 0) return (double.NaN, double.NaN, 0, 0, 0, double.NaN, 0);
         var cpu = w.Select(r => r.Cpu).Where(double.IsFinite).ToArray();
-        return (cpu.Length > 0 ? cpu.Average() : double.NaN, cpu.Length > 0 ? cpu.Max() : double.NaN, w.Max(r => r.PortsPct), w.Average(r => r.Level), w.Max(r => r.ToTarget));
+        return (cpu.Length > 0 ? cpu.Average() : double.NaN, cpu.Length > 0 ? cpu.Max() : double.NaN, w.Max(r => r.PortsPct), w.Average(r => r.Level), w.Max(r => r.ToTarget),
+            CapJudge.Percentile(cpu, 95), cpu.Length);
     }
 
     public void Dispose()
@@ -255,19 +327,53 @@ public sealed class SecondSampler : IDisposable
         _stop.Cancel();
         try { _loop.Wait(TimeSpan.FromSeconds(5)); } catch { }
         _stop.Dispose();
+        try { _csv?.Dispose(); } catch { }
     }
+}
+/// <summary>Per-task phase times (load-VM measurement). Mode a: select/connect/auth/read/update1/update2/calc/cleanup; mode b: read/update1/update2/calc.</summary>
+public sealed class CapPhases
+{
+    public static readonly string[] Names = ["select", "connect", "auth", "read", "update1", "update2", "calc", "cleanup"];
+    private readonly Dictionary<string, LatencyHistogram> _h = Names.ToDictionary(n => n, _ => new LatencyHistogram());
+
+    public void Record(string name, double ms) { if (double.IsFinite(ms)) _h[name].Record(ms); }
+
+    /// <summary>{phase: {n, p50Ms, p99Ms, avgMs}} for phases with samples.</summary>
+    public Dictionary<string, object?> Summary()
+    {
+        var x = new Dictionary<string, object?>();
+        foreach (var n in Names)
+        {
+            var h = _h[n];
+            if (h.Count == 0) continue;
+            var s = h.Summarize(DateTime.MinValue, DateTime.MinValue, double.NaN);
+            x[n] = new Dictionary<string, object?> { ["n"] = s.Ops, ["p50Ms"] = Bench.R(s.P50), ["p99Ms"] = Bench.R(s.P99), ["avgMs"] = Bench.R(s.Avg) };
+        }
+        x["definitions"] = PhaseDefinitions;
+        return x;
+    }
+
+    public const string PhaseDefinitions =
+        "select = task start -> ConnectionOpening (client creation, SRV/DNS, monitor hello, server selection); " +
+        "connect = ConnectionOpening -> TLS certificate validation callback of the pool connection (TCP + TLS up to the server certificate; " +
+        "without TLS: ConnectionOpening -> ConnectionOpened, auth not split); auth = certificate callback -> ConnectionOpened (TLS finish, hello, SCRAM); " +
+        "read = ConnectionOpened -> find returned (mode b: whole find incl. pool checkout); update1/update2 = each UpdateOne; calc = each simulated calculation; " +
+        "cleanup = UnregisterAndDisposeCluster + Dispose";
 }
 
 /// <summary>
-/// One customer-like task with its OWN connection: new MongoClient (unique settings, pool size 1) -> read the 48 KiB input ->
-/// calculation 1 -> update output (MatchedCount must be 1) -> calculation 2 -> update -> unregister and dispose the cluster.
-/// ClusterRegistry.UnregisterAndDisposeCluster closes the task's sockets (MongoClient.Dispose alone leaves the registry cluster open).
+/// One customer-like task. Mode a ("real pattern"): its OWN connection - new MongoClient (unique settings, pool size 1) -> read the 48 KiB input ->
+/// calculation 1 -> update output (MatchedCount must be 1) -> calculation 2 -> update -> unregister and dispose the cluster
+/// (ClusterRegistry.UnregisterAndDisposeCluster closes the task's sockets; MongoClient.Dispose alone leaves the registry cluster open).
+/// Mode b ("operations only"): the same read + 2 updates + calculations on ONE shared, pre-warmed client per load VM (pool reused).
 /// </summary>
-public sealed class CapTaskRunner
+public sealed class CapTaskRunner : IDisposable
 {
     private readonly MongoClientSettings _base;
     private readonly string _prefix;
     private readonly TimeSpan _calc;
+    private readonly RemoteCertificateValidationCallback? _validate;
+    private readonly MongoClient? _shared;
     private long _taskNo;
     private long _seq;
     private long _poolOpened;
@@ -275,28 +381,70 @@ public sealed class CapTaskRunner
 
     public long PoolOpened => Interlocked.Read(ref _poolOpened);
     public long PoolClosed => Interlocked.Read(ref _poolClosed);
+    public bool Pooled => _shared is not null;
+    public bool Tls { get; }
 
-    public CapTaskRunner(string conn, string prefix, TimeSpan calc)
+    /// <param name="sharedPool">0 = mode a (own client per task); &gt; 0 = mode b with one shared client of this pool size.</param>
+    public CapTaskRunner(string conn, string prefix, TimeSpan calc, int sharedPool = 0)
     {
         _base = ClientProfile.Parse("bp").BuildSettings(conn);
-        _base.MaxConnectionPoolSize = 1;
         _base.MinConnectionPoolSize = 0;
         _prefix = prefix;
         _calc = calc;
+        Tls = _base.UseTls;
+        _validate = _base.SslSettings?.ServerCertificateValidationCallback;
+        if (sharedPool > 0)
+        {
+            var s = _base.Clone();
+            s.MaxConnectionPoolSize = sharedPool;
+            s.WaitQueueTimeout = TimeSpan.FromMinutes(2);
+            s.ApplicationName = $"{prefix}-shared";
+            s.ClusterConfigurator = cb => cb
+                .ConfigureConnectionPool(p => p.With(maxConnecting: Math.Min(sharedPool, 8)))
+                .Subscribe<ConnectionOpenedEvent>(_ => Interlocked.Increment(ref _poolOpened))
+                .Subscribe<ConnectionClosedEvent>(_ => Interlocked.Increment(ref _poolClosed));
+            _shared = new MongoClient(s);
+        }
+        else _base.MaxConnectionPoolSize = 1;
     }
 
-    // TODO(capbench-next): record per-phase times (connect TCP/TLS/auth, read, update x2, cleanup, calculation) as histograms and
-    // fill the step's "phases" field; only the total was recorded on 2026-12-31, so p99 tail latency could not be attributed.
+    /// <summary>Mode b: opens up to <paramref name="connections"/> pool connections before the first step (pings in parallel).</summary>
+    public async Task WarmAsync(int connections, CancellationToken ct)
+    {
+        if (_shared is null) return;
+        var admin = _shared.GetDatabase("admin");
+        await Task.WhenAll(Enumerable.Range(0, Math.Max(1, connections)).Select(_ => admin.RunCommandAsync<BsonDocument>(new BsonDocument("ping", 1), cancellationToken: ct))).ConfigureAwait(false);
+    }
+
     /// <returns>Total task time in ms.</returns>
-    /// <param name="beforeCleanup">Called once the task's work is done, before its cluster is unregistered and disposed
+    /// <param name="beforeCleanup">Mode a: called once the task's work is done, before its cluster is unregistered and disposed
     /// (used to count the connections one task holds, driver monitors included).</param>
-    public async Task<double> RunAsync(int key, CancellationToken ct, Action? beforeCleanup = null)
+    public Task<double> RunAsync(int key, CancellationToken ct, Action? beforeCleanup = null, CapPhases? phases = null) =>
+        _shared is not null ? RunPooledAsync(key, phases, ct) : RunOwnAsync(key, phases, beforeCleanup, ct);
+
+    private static double Ms(long from, long to) => from == 0 || to == 0 || to < from ? double.NaN : Stopwatch.GetElapsedTime(from, to).TotalMilliseconds;
+
+    private async Task<double> RunOwnAsync(int key, CapPhases? ph, Action? beforeCleanup, CancellationToken ct)
     {
         var t0 = Stopwatch.GetTimestamp();
+        long opening = 0, opened = 0;
+        var certAt = new ConcurrentQueue<long>();
         var s = _base.Clone();
         s.ApplicationName = $"{_prefix}-{Interlocked.Increment(ref _taskNo)}";
+        if (Tls)
+        {
+            var ssl = s.SslSettings?.Clone() ?? new SslSettings();
+            var inner = _validate;
+            ssl.ServerCertificateValidationCallback = (sender, cert, chain, errors) =>
+            {
+                certAt.Enqueue(Stopwatch.GetTimestamp());
+                return inner is not null ? inner(sender, cert, chain, errors) : errors == SslPolicyErrors.None;
+            };
+            s.SslSettings = ssl;
+        }
         s.ClusterConfigurator = cb => cb
-            .Subscribe<ConnectionOpenedEvent>(_ => Interlocked.Increment(ref _poolOpened))
+            .Subscribe<ConnectionOpeningEvent>(_ => Interlocked.CompareExchange(ref opening, Stopwatch.GetTimestamp(), 0))
+            .Subscribe<ConnectionOpenedEvent>(_ => { Interlocked.CompareExchange(ref opened, Stopwatch.GetTimestamp(), 0); Interlocked.Increment(ref _poolOpened); })
             .Subscribe<ConnectionClosedEvent>(_ => Interlocked.Increment(ref _poolClosed));
         var client = new MongoClient(s);
         try
@@ -304,29 +452,70 @@ public sealed class CapTaskRunner
             var db = client.GetDatabase(Repro.Common.Data.Names.Database);
             var filter = new BsonDocument("ReqId", CapData.Key(key));
             var input = await db.GetCollection<RawBsonDocument>(CapData.In).Find(filter).Limit(1).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+            var readEnd = Stopwatch.GetTimestamp();
             if (input is null) throw new TaskFailedException("notFound", null);
-            var output = db.GetCollection<BsonDocument>(CapData.Out);
-            foreach (var status in new[] { CapData.Calc1Status, CapData.DoneStatus })
+            if (ph is not null)
             {
-                await Task.Delay(_calc, ct).ConfigureAwait(false);
-                var r = await output.UpdateOneAsync(filter, CapData.Update(status, Interlocked.Increment(ref _seq)), cancellationToken: ct).ConfigureAwait(false);
-                if (r.MatchedCount != 1) throw new TaskFailedException($"matched{r.MatchedCount}", null);
+                var o = Interlocked.Read(ref opening);
+                var cert = certAt.Where(c => c >= o).DefaultIfEmpty(0).Min();
+                ph.Record("select", Ms(t0, o));
+                if (Tls && cert != 0) { ph.Record("connect", Ms(o, cert)); ph.Record("auth", Ms(cert, Interlocked.Read(ref opened))); }
+                else ph.Record("connect", Ms(o, Interlocked.Read(ref opened)));
+                ph.Record("read", Ms(Interlocked.Read(ref opened), readEnd));
             }
+            await UpdatesAsync(db, filter, ph, ct).ConfigureAwait(false);
             return Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         }
         finally
         {
             try { beforeCleanup?.Invoke(); } catch { }
+            var c0 = Stopwatch.GetTimestamp();
             try { ClusterRegistry.Instance.UnregisterAndDisposeCluster(client.Cluster); } catch { }
             try { client.Dispose(); } catch { }
+            ph?.Record("cleanup", Stopwatch.GetElapsedTime(c0).TotalMilliseconds);
         }
     }
-}
 
+    private async Task<double> RunPooledAsync(int key, CapPhases? ph, CancellationToken ct)
+    {
+        var t0 = Stopwatch.GetTimestamp();
+        var db = _shared!.GetDatabase(Repro.Common.Data.Names.Database);
+        var filter = new BsonDocument("ReqId", CapData.Key(key));
+        var input = await db.GetCollection<RawBsonDocument>(CapData.In).Find(filter).Limit(1).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        ph?.Record("read", Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
+        if (input is null) throw new TaskFailedException("notFound", null);
+        await UpdatesAsync(db, filter, ph, ct).ConfigureAwait(false);
+        return Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+    }
+
+    private async Task UpdatesAsync(IMongoDatabase db, BsonDocument filter, CapPhases? ph, CancellationToken ct)
+    {
+        var output = db.GetCollection<BsonDocument>(CapData.Out);
+        var i = 0;
+        foreach (var status in new[] { CapData.Calc1Status, CapData.DoneStatus })
+        {
+            i++;
+            var c0 = Stopwatch.GetTimestamp();
+            await Task.Delay(_calc, ct).ConfigureAwait(false);
+            ph?.Record("calc", Stopwatch.GetElapsedTime(c0).TotalMilliseconds);
+            var u0 = Stopwatch.GetTimestamp();
+            var r = await output.UpdateOneAsync(filter, CapData.Update(status, Interlocked.Increment(ref _seq)), cancellationToken: ct).ConfigureAwait(false);
+            ph?.Record(i == 1 ? "update1" : "update2", Stopwatch.GetElapsedTime(u0).TotalMilliseconds);
+            if (r.MatchedCount != 1) throw new TaskFailedException($"matched{r.MatchedCount}", null);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_shared is null) return;
+        try { ClusterRegistry.Instance.UnregisterAndDisposeCluster(_shared.Cluster); } catch { }
+        try { _shared.Dispose(); } catch { }
+    }
+}
 /// <summary>cseed / ca / cb / cgate: the capacity tests (DocumentDB tiers vs MongoDB). Synthetic results, not customer numbers.</summary>
 public static class Capacity
 {
-    public const int MaxConnections = 50_000;
+    public const int MaxConnections = 100_000;
 
     // ------------------------------------------------------------------ cseed
     public static async Task<int> SeedAsync(Args a)
@@ -467,6 +656,7 @@ public static class Capacity
                 var holdStart = t + TimeSpan.FromSeconds(openSec + slackSec);
                 var holdEnd = holdStart + TimeSpan.FromSeconds(holdSec);
                 await CapCoord.WaitUntilAsync(t, b.Ct).ConfigureAwait(false);
+                sampler.Stage = $"A-{k + 1}-{total}";
 
                 var opens = new LatencyHistogram();
                 var toOpen = Math.Max(0, perVm - Live());
@@ -515,7 +705,7 @@ public static class Capacity
                 var w = sampler.Window(t, holdEnd);
                 var hs = opens.Summarize(t, holdEnd, w.CpuAvg);
                 var ss = samples.Summarize(holdStart, holdEnd, w.CpuAvg);
-                var mineStage = new VmStage(co.Vm, heldAtEnd, toOpen, hs.Errors, ss.Ops + ss.Errors, ss.Errors, ss.P99, w.CpuAvg, w.PortsPctMax);
+                var mineStage = new VmStage(co.Vm, heldAtEnd, toOpen, hs.Errors, ss.Ops + ss.Errors, ss.Errors, ss.P99, w.CpuAvg, w.PortsPctMax, w.CpuP95);
                 var all = await co.ExchangeAsync(ctl, "A", k + 1, mineStage, new BsonDocument { { "heldAtHoldStart", heldAtStart }, { "handshakeP99", hs.P99 } },
                     holdEnd.AddSeconds(10), b.Log, b.Ct).ConfigureAwait(false);
                 var v = CapJudge.Judge(all, co.Vms, total, refP99);
@@ -524,7 +714,8 @@ public static class Capacity
                 {
                     ["targetTotal"] = total, ["targetThisVm"] = perVm, ["opened"] = toOpen - hs.Errors, ["heldAtHoldStart"] = heldAtStart, ["heldAtHoldEnd"] = heldAtEnd,
                     ["sampleOk"] = ss.Ops, ["sampleErrors"] = ss.Errors, ["sampleErrorsByType"] = ss.ErrorsByType, ["sampleP50Ms"] = Bench.R(ss.P50), ["sampleP99Ms"] = Bench.R(ss.P99),
-                    ["vmCpuAvgPct"] = Bench.R(w.CpuAvg), ["vmCpuMaxPct"] = Bench.R(w.CpuMax), ["portsPctMax"] = Bench.R(w.PortsPctMax), ["toTargetMax"] = w.ToTargetMax,
+                    ["vmCpuAvgPct"] = Bench.R(w.CpuAvg), ["vmCpuP95Pct"] = Bench.R(w.CpuP95), ["vmCpuMaxPct"] = Bench.R(w.CpuMax), ["vmCpuSamples"] = w.Samples,
+                    ["portsPctMax"] = Bench.R(w.PortsPctMax), ["toTargetMax"] = w.ToTargetMax,
                     ["serverConnections"] = server.Connections, ["serverResidentMb"] = server.ResidentMb, ["serverStatus"] = server.Note,
                     ["serverStatusCommand"] = ServerStatusCommand, ["serverStatusAtUtc"] = serverAtUtc.ToString("o"),
                     ["stageStartUtc"] = t.ToString("o"), ["holdStartUtc"] = holdStart.ToString("o"), ["holdEndUtc"] = holdEnd.ToString("o"),
@@ -598,72 +789,84 @@ public static class Capacity
         {
             Phase = "bench.verdict", Step = $"{test}-{stage}", Ok = v.Valid, Extra = new Dictionary<string, object?>
             {
-                ["test"] = test, ["stage"] = stage, ["target"] = target, ["valid"] = v.Valid, ["reasons"] = v.Reasons, ["achievedTotal"] = Math.Round(v.Achieved, 1),
+                ["test"] = test, ["stage"] = stage, ["target"] = target, ["valid"] = v.Valid, ["reasons"] = v.Reasons,
+                ["loadGenValid"] = v.LoadGenValid, ["loadGenReasons"] = v.LoadGenReasons, ["success"] = v.Success, ["failReasons"] = v.FailReasons,
+                ["maxVmCpuP95Pct"] = Bench.R(v.MaxCpuP95), ["criteria"] = "v2: load-VM CPU stage avg < 70, 1-s p95 < 90, ports < 90; achieved >= 95 %, errors < 0.1 %, p99 <= limit", ["achievedTotal"] = Math.Round(v.Achieved, 1),
                 ["errorPct"] = Math.Round(v.ErrorPct, 3), ["sampleErrorPct"] = Math.Round(v.SampleErrorPct, 3), ["maxP99Ms"] = Bench.R(v.MaxP99),
                 ["maxVmCpuPct"] = Bench.R(v.MaxCpu), ["maxPortsPct"] = Bench.R(v.MaxPortsPct), ["vmsReported"] = reported, ["system"] = b.System, ["tier"] = b.Tier, ["ha"] = b.Ha,
             },
         });
-        var line = $"{test} stage {stage} (target {target:0}): {(v.Valid ? "VALID" : "INVALID - " + string.Join("; ", v.Reasons))}. {detail}, errors {v.ErrorPct:0.##} %, load-VM CPU (stage avg, max of VMs) {v.MaxCpu:0} %, ports {v.MaxPortsPct:0} %.";
+        var line = $"{test} stage {stage} (target {target:0}): {(v.Valid ? "VALID" : "INVALID - " + string.Join("; ", v.Reasons))}. {detail}, errors {v.ErrorPct:0.##} %, load-VM CPU (stage avg, max of VMs) {v.MaxCpu:0} %, (1-s p95, max of VMs) {v.MaxCpuP95:0} %, ports {v.MaxPortsPct:0} %.";
         if (v.Valid) b.Log.Result(line); else b.Log.Warn(line);
     }
 
     // ------------------------------------------------------------------ cb (test B)
     public static async Task<int> BAsync(Args a)
     {
-        var rates = a.Ints("rates", "135,270,540");
-        var stepSec = a.Int("step-sec", 180);
+        var mode = a.Str("mode", "a");
+        if (mode is not ("a" or "b")) throw new ArgumentException("--mode must be a (own connection per task) or b (pooled client per load VM).");
+        var rates = a.Ints("rates", "270,405,540,675");
+        var stepSec = a.Int("step-sec", 240);
         var warmSec = a.Int("warmup-sec", 60);
         var gapSec = a.Int("gap-sec", 60);
         var calcMs = a.Int("calc-ms", 200);
         var maxInFlight = a.Int("max-in-flight", 5000);
         var repeatBest = a.Bool("repeat-best", true);
-        var minVmsHigh = a.Int("min-vms-above-540", 3);
-        var perTaskConn = a.Int("per-task-conn-tasks", 20);
+        var p99Limit = a.Int("p99-limit-ms", 1500);
+        var pool = a.Int("pool", 256);
+        var perTaskConnOpt = a.Int("per-task-conn-tasks", 20);
+        var perTaskConn = mode == "a" ? perTaskConnOpt : 0; // mode b shares one pool: per-task connections do not apply
         var co = CapCoord.Read(a, "B");
         if (warmSec >= stepSec) throw new ArgumentException("--warmup-sec must be shorter than --step-sec.");
         if (gapSec < 45) throw new ArgumentException("--gap-sec must be at least 45 (drain 30 s + verdict exchange + reset).");
-        await using var b = await Bench.StartAsync("CB", a, [new("ratesTotal", string.Join(",", rates)), new("stepSec", stepSec.ToString(CultureInfo.InvariantCulture)),
+        if (p99Limit <= 0) throw new ArgumentException("--p99-limit-ms must be positive (fixed before the run).");
+        var test = $"B{mode}";
+        await using var b = await Bench.StartAsync("CB", a, [new("mode", mode == "a" ? "a: own connection per task" : $"b: one pooled client per load VM (max pool {pool})"),
+            new("ratesTotal", string.Join(",", rates)), new("stepSec", stepSec.ToString(CultureInfo.InvariantCulture)),
             new("warmupSec", warmSec.ToString(CultureInfo.InvariantCulture)), new("calcMs", calcMs.ToString(CultureInfo.InvariantCulture)), new("calcAssumption", "simulated, test-only"),
-            new("repeatBest", repeatBest.ToString()), .. co.Describe()]).ConfigureAwait(false);
+            new("p99LimitMs", p99Limit.ToString(CultureInfo.InvariantCulture)), new("repeatBest", repeatBest.ToString()), .. co.Describe()]).ConfigureAwait(false);
 
         var ep = await new RawProbe(b.Conn).ResolveEndpointAsync(b.Ct).ConfigureAwait(false);
         using var admin = b.Client(2);
         var ctl = ControlColl(admin);
         var output = Bench.Coll(admin, CapData.Out);
         var free = new ConcurrentQueue<int>(CapData.Partition(co.Vms, co.Vm).OrderBy(_ => Random.Shared.Next()));
-        var runner = new CapTaskRunner(b.Conn, $"cap-b-{co.Vm}", TimeSpan.FromMilliseconds(calcMs));
+        using var runner = new CapTaskRunner(b.Conn, $"cap-{test}-{co.Vm}", TimeSpan.FromMilliseconds(calcMs), mode == "b" ? pool : 0);
         long inFlight = 0, secStarted = 0, secOk = 0, secErr = 0;
-        using var sampler = new SecondSampler(b, "B", ep.Port, () => Interlocked.Read(ref inFlight), () => new Dictionary<string, object?>
+        using var sampler = new SecondSampler(b, test, ep.Port, () => Interlocked.Read(ref inFlight), () => new Dictionary<string, object?>
         {
             ["inFlight"] = Interlocked.Read(ref inFlight), ["started"] = Interlocked.Exchange(ref secStarted, 0), ["ok"] = Interlocked.Exchange(ref secOk, 0),
             ["errors"] = Interlocked.Exchange(ref secErr, 0), ["poolOpened"] = runner.PoolOpened, ["poolClosed"] = runner.PoolClosed,
         });
+        if (mode == "b")
+        {
+            await runner.WarmAsync(Math.Min(pool, 64), b.Ct).ConfigureAwait(false);
+            b.Log.Info($"Test B mode b: shared client warmed, {runner.PoolOpened} pool connection(s) open.");
+        }
 
         await ResetPartitionAsync(output, co, b.Ct).ConfigureAwait(false);
-        var refP99 = double.NaN;
+        var judged = new List<(int Rate, StageVerdict V)>();
+        (int Rate, StageVerdict V)? repeat = null;
         var best = 0;
         var stage = 0;
         var t = co.StartUtc;
         var plan = new Queue<(int Rate, bool Repeat)>(rates.Select(r => (r, false)));
         var failuresLogged = 0;
-        b.Log.Info($"Test B: {string.Join(", ", rates)} tasks/s in total over {co.Vms} VM(s), {stepSec} s per step ({warmSec} s warm-up excluded), first step at {t:HH:mm:ss} UTC.");
+        b.Log.Info($"Test B mode {mode}: {string.Join(", ", rates)} tasks/s in total over {co.Vms} VM(s), {stepSec} s per step ({warmSec} s warm-up excluded), p99 limit {p99Limit} ms, first step at {t:HH:mm:ss} UTC.");
         try
         {
             while (plan.TryDequeue(out var p))
             {
-                if (p.Rate > 540 && co.Vms < minVmsHigh)
-                {
-                    b.Log.Warn($"Test B: {p.Rate} tasks/s skipped: needs {minVmsHigh} load VMs (running on {co.Vms}).");
-                    continue;
-                }
                 stage++;
                 var perVm = p.Rate / (double)co.Vms;
                 var measFrom = t.AddSeconds(warmSec);
                 var end = t.AddSeconds(stepSec);
                 var h = new LatencyHistogram();
+                var phases = new CapPhases();
                 long mStarted = 0, mSkipped = 0, started = 0, seq = 0;
                 var running = new ConcurrentDictionary<long, Task>();
                 await CapCoord.WaitUntilAsync(t, b.Ct).ConfigureAwait(false);
+                sampler.Stage = $"{test}-{stage}-{p.Rate}{(p.Repeat ? "-repeat" : "")}";
                 // DB command sample in the middle of the measured window (connections.current under load, mem.resident).
                 var serverAt = measFrom + (end - measFrom) / 2;
                 var serverTask = Task.Run(async () =>
@@ -696,7 +899,7 @@ public static class Capacity
                             {
                                 try
                                 {
-                                    var ms = await runner.RunAsync(key, b.Ct).ConfigureAwait(false);
+                                    var ms = await runner.RunAsync(key, b.Ct, phases: measured ? phases : null).ConfigureAwait(false);
                                     Interlocked.Increment(ref secOk);
                                     if (measured) h.Record(ms);
                                 }
@@ -718,6 +921,7 @@ public static class Capacity
                     }
                 }
                 try { await Task.WhenAll(running.Values.ToArray()).WaitAsync(TimeSpan.FromSeconds(30), b.Ct).ConfigureAwait(false); } catch (TimeoutException) { }
+                sampler.Stage = "gap";
                 var unfinished = running.Count;
                 for (var i = 0; i < unfinished; i++) h.Error("unfinishedAfterDrain");
                 var (server, serverAtUtc) = await serverTask.ConfigureAwait(false);
@@ -725,48 +929,67 @@ public static class Capacity
                 var s = h.Summarize(measFrom, end, w.CpuAvg);
                 var secs = (end - measFrom).TotalSeconds;
                 var actualRate = (mStarted - mSkipped) / secs;
-                var mine = new VmStage(co.Vm, actualRate, mStarted, s.Errors, 0, 0, s.P99, w.CpuAvg, w.PortsPctMax);
-                var all = await co.ExchangeAsync(ctl, "B", stage, mine, new BsonDocument { { "rate", p.Rate }, { "repeat", p.Repeat }, { "okPerSec", s.Ops / secs } },
+                var mine = new VmStage(co.Vm, actualRate, mStarted, s.Errors, 0, 0, s.P99, w.CpuAvg, w.PortsPctMax, w.CpuP95);
+                var all = await co.ExchangeAsync(ctl, test, stage, mine, new BsonDocument { { "rate", p.Rate }, { "repeat", p.Repeat }, { "okPerSec", s.Ops / secs } },
                     end.AddSeconds(40), b.Log, b.Ct).ConfigureAwait(false);
                 await ResetPartitionAsync(output, co, b.Ct).ConfigureAwait(false);
-                var v = CapJudge.Judge(all, co.Vms, p.Rate, refP99);
-                b.Step(s, p.Repeat ? "B-repeat" : "B", stage, (int)Math.Round(w.LevelAvg), targetRate: perVm, more: new Dictionary<string, object?>
+                var v = CapJudge.Judge(all, co.Vms, p.Rate, double.NaN, p99Limit);
+                b.Step(s, p.Repeat ? $"{test}-repeat" : test, stage, (int)Math.Round(w.LevelAvg), targetRate: perVm, more: new Dictionary<string, object?>
                 {
-                    ["targetRateTotal"] = p.Rate, ["actualRateThisVm"] = Math.Round(actualRate, 2), ["okPerSecThisVm"] = Math.Round(s.Ops / secs, 2),
+                    ["mode"] = mode, ["targetRateTotal"] = p.Rate, ["actualRateThisVm"] = Math.Round(actualRate, 2), ["okPerSecThisVm"] = Math.Round(s.Ops / secs, 2),
                     ["concurrentTasksAvg"] = Math.Round(w.LevelAvg, 1), ["concurrentTasksExpected"] = Math.Round(actualRate * s.P50 / 1000, 1),
-                    ["vmCpuAvgPct"] = Bench.R(w.CpuAvg), ["vmCpuMaxPct"] = Bench.R(w.CpuMax), ["portsPctMax"] = Bench.R(w.PortsPctMax), ["toTargetMax"] = w.ToTargetMax,
-                    ["unfinished"] = unfinished, ["poolOpened"] = runner.PoolOpened, ["poolClosed"] = runner.PoolClosed, ["calcMs"] = calcMs,
+                    ["vmCpuAvgPct"] = Bench.R(w.CpuAvg), ["vmCpuP95Pct"] = Bench.R(w.CpuP95), ["vmCpuMaxPct"] = Bench.R(w.CpuMax), ["vmCpuSamples"] = w.Samples,
+                    ["portsPctMax"] = Bench.R(w.PortsPctMax), ["toTargetMax"] = w.ToTargetMax, ["secCsv"] = sampler.CsvPath is null ? null : Path.GetFileName(sampler.CsvPath),
+                    ["phases"] = phases.Summary(),
+                    ["unfinished"] = unfinished, ["poolOpened"] = runner.PoolOpened, ["poolClosed"] = runner.PoolClosed, ["calcMs"] = calcMs, ["p99LimitMs"] = p99Limit,
                     ["stageStartUtc"] = t.ToString("o"), ["measureFromUtc"] = measFrom.ToString("o"), ["measureToUtc"] = end.ToString("o"),
                     ["serverConnections"] = server.Connections, ["serverResidentMb"] = server.ResidentMb, ["serverStatus"] = server.Note,
                     ["serverStatusCommand"] = ServerStatusCommand, ["serverStatusAtUtc"] = serverAtUtc.ToString("o"),
                 });
-                LogVerdict(b, p.Repeat ? "B-repeat" : "B", stage, p.Rate, v, all.Count, $"{v.Achieved:0.#} tasks/s started, task p99 {HumanFormat.Ms(v.MaxP99)} ms");
-                if (v.Valid && !p.Repeat)
+                LogVerdict(b, p.Repeat ? $"{test}-repeat" : test, stage, p.Rate, v, all.Count, $"{v.Achieved:0.#} tasks/s started, task p99 {HumanFormat.Ms(v.MaxP99)} ms");
+                if (p.Repeat) repeat = (p.Rate, v);
+                else
                 {
-                    best = p.Rate;
-                    if (double.IsNaN(refP99)) refP99 = v.MaxP99;
+                    judged.Add((p.Rate, v));
+                    if (v.Valid) best = p.Rate;
+                    else plan = new Queue<(int, bool)>();
+                    if (repeatBest && best > 0 && plan.Count == 0) plan.Enqueue((best, true));
                 }
-                if (!v.Valid && !p.Repeat) plan = new Queue<(int, bool)>();
-                if (repeatBest && best > 0 && plan.Count == 0 && !p.Repeat) plan.Enqueue((best, true));
                 t = end.AddSeconds(gapSec);
             }
         }
-        catch (OperationCanceledException) when (b.Ct.IsCancellationRequested) { b.Log.Warn("Test B cut by the deadline / Ctrl+C."); }
-        var result = new Dictionary<string, object?> { ["bestValidRateTotal"] = best, ["poolOpened"] = runner.PoolOpened, ["poolClosed"] = runner.PoolClosed };
+        catch (OperationCanceledException) when (b.Ct.IsCancellationRequested) { b.Log.Warn($"Test B mode {mode} cut by the deadline / Ctrl+C."); }
+        var c = CapJudge.Ceiling(judged);
+        var result = new Dictionary<string, object?>
+        {
+            // Design §13 rule 4: a failed repeat with a valid load generator lowers the ceiling to the stage below (applied in the report).
+            ["repeatRateTotal"] = repeat?.Rate, ["repeatValid"] = repeat?.V.Valid, ["repeatLoadGenValid"] = repeat?.V.LoadGenValid, ["repeatSuccess"] = repeat?.V.Success,
+            ["repeatReasons"] = repeat is { } rp ? string.Join("; ", rp.V.Reasons) : null,
+            ["mode"] = mode, ["bestValidRateTotal"] = best, ["ceilingKind"] = c.Kind, ["dbCeilingTotal"] = c.Kind == "db" ? c.Ceiling : null,
+            ["firstInvalidRateTotal"] = c.FirstInvalid == 0 ? null : c.FirstInvalid, ["firstInvalidReason"] = c.Reason, ["p99LimitMs"] = p99Limit,
+            ["poolOpened"] = runner.PoolOpened, ["poolClosed"] = runner.PoolClosed,
+            ["note"] = "db = ceiling candidate from the load VMs; confirm with server metrics (Azure Monitor CpuPercent / MongoRequestDurationMs, or VM metrics + serverStatus). unconfirmed:* = DB ceiling not found.",
+        };
         if (!b.Ct.IsCancellationRequested && perTaskConn > 0)
         {
             int ToTarget() => System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpConnections()
-                .Count(c => c.RemoteEndPoint.Port == ep.Port && c.State == System.Net.NetworkInformation.TcpState.Established);
+                .Count(x => x.RemoteEndPoint.Port == ep.Port && x.State == System.Net.NetworkInformation.TcpState.Established);
             var conn = await PerTaskConnectionsAsync(runner, ToTarget, CapData.Partition(co.Vms, co.Vm).Take(perTaskConn), b.Ct).ConfigureAwait(false);
             await ResetPartitionAsync(output, co, b.Ct).ConfigureAwait(false);
             foreach (var kv in conn) result[kv.Key] = kv.Value;
             b.Log.Info($"Test B: one task holds {conn["perTaskConnMedian"]} connection(s) to the target (median of {conn["perTaskConnTasks"]} sequential tasks, min {conn["perTaskConnMin"]}, max {conn["perTaskConnMax"]}; pool connections per task {conn["perTaskPoolConnAvg"]}).");
         }
-        b.Result("B", best > 0 ? "measured" : "no valid step", result);
-        b.Run.Footer(Verdict.NotReproduced, $"B: best valid {best} tasks/s");
+        var summary = c.Kind switch
+        {
+            "db" => $"DB ceiling candidate {c.Ceiling} tasks/s (first failing stage {c.FirstInvalid}: {c.Reason})",
+            "unconfirmed:load-generator" => $"ceiling not confirmed: load-generator limit at {c.FirstInvalid} tasks/s ({c.Reason}); last valid {c.Ceiling}",
+            _ => $"ceiling not confirmed: every stage up to {c.Ceiling} tasks/s passed",
+        };
+        b.Log.Result($"Test B mode {mode}: {summary}.");
+        b.Result(test, best > 0 ? "measured" : "no valid step", result);
+        b.Run.Footer(Verdict.NotReproduced, $"{test}: {summary}");
         return 0;
     }
-
     // ------------------------------------------------------------------ cgate
     /// <summary>
     /// Go/no-go before the main tests: TLS + auth work, every task opens and closes its own connection, reads find the
@@ -824,6 +1047,7 @@ public static class Capacity
         if (heldCount != connections) fails.Add($"held {heldCount} of {connections} connections (errors: {string.Join(", ", openErrors.Select(kv => $"{kv.Key} {kv.Value}"))})");
         if (notFound > 0) fails.Add($"{notFound} first reads found no input document");
         if (afterHeld > baseline) fails.Add($"{afterHeld - baseline} held connections still open after release");
+        b.Log.Info($"Gate: SCRAM iterations {probe.ScramIterations} (server-first message), SRV {url.Scheme == MongoDB.Driver.Core.Configuration.ConnectionStringScheme.MongoDBPlusSrv}.");
         b.Log.Info($"Gate 1/2: {heldCount} of {connections} connections opened with {(tls ? "TLS + " : "")}SCRAM and held (peak {peakHeld} to the target), {afterHeld - baseline} left after release.");
 
         // 2. Tasks: own client per task, read, 2 updates matching exactly 1 document, connection closed.
@@ -869,6 +1093,8 @@ public static class Capacity
             ["tls"] = tls, ["held"] = heldCount, ["connections"] = connections, ["tasksOk"] = times.Count, ["tasks"] = keys.Length,
             ["poolOpened"] = runner.PoolOpened, ["poolClosed"] = runner.PoolClosed, ["leftAfterHeld"] = afterHeld - baseline, ["leftAfterTasks"] = afterTasks - baseline,
             ["failures"] = string.Join("; ", fails),
+            // Client-CPU drivers of mode a (docs\capbench-design.ko.md §11): SCRAM PBKDF2 iteration count from the server-first message, SRV lookup.
+            ["scramIterations"] = probe.ScramIterations, ["srv"] = url.Scheme == MongoDB.Driver.Core.Configuration.ConnectionStringScheme.MongoDBPlusSrv,
         };
         foreach (var kv in perTask) gateResult[kv.Key] = kv.Value;
         if (pass) b.Log.Info($"Gate: one task holds {perTask["perTaskConnMedian"]} connection(s) to the target (median of {perTask["perTaskConnTasks"]} sequential tasks).");

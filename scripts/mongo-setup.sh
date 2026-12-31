@@ -9,7 +9,9 @@
 # - TLS cert/key, CA and replica-set keyfile from Key Vault (VM managed identity, private endpoint)
 # - /etc/mongod.conf: requireTLS, replSet rs0, authorization + keyFile, dbPath /data/db; everything else default
 # - OS tuning per the MongoDB 8.0 production notes: THP ENABLED (8.0 uses the per-CPU TCMalloc; 7.0 and older
-#   want it disabled), glibc rseq off for mongod, vm.swappiness=1; ulimits = the packaged mongod unit defaults
+#   want it disabled), glibc rseq off for mongod, vm.swappiness=1
+# - connection limits for the 50,000-connection hold test (one thread per connection in mongod): LimitNOFILE/LimitNPROC 200000,
+#   TasksMax infinity, kernel.pid_max / threads-max / vm.max_map_count raised, somaxconn 65535, net.maxIncomingConnections 120000
 # - node 1 only: rs.initiate (mongo-01, priority 2) and the admin user (root) via the localhost exception
 # - /usr/local/sbin/bench-mongosh: mongosh helper for scripts/bench-ops.ps1 (reads the admin password from
 #   Key Vault on the node; it is never passed on a command line)
@@ -96,7 +98,15 @@ ExecStart=/bin/sh -c 'echo always | tee /sys/kernel/mm/transparent_hugepage/enab
 [Install]
 WantedBy=basic.target
 EOF
-echo 'vm.swappiness = 1' > /etc/sysctl.d/90-mongodb.conf
+cat > /etc/sysctl.d/90-mongodb.conf <<'EOF'
+vm.swappiness = 1
+# capacity test: up to ~100k connections (one mongod thread each)
+kernel.pid_max = 4194303
+kernel.threads-max = 1000000
+vm.max_map_count = 1048576
+net.core.somaxconn = 65535
+net.ipv4.tcp_max_syn_backlog = 65535
+EOF
 sysctl -q -p /etc/sysctl.d/90-mongodb.conf
 mkdir -p /etc/systemd/system/mongod.service.d
 cat > /etc/systemd/system/mongod.service.d/10-bench.conf <<'EOF'
@@ -106,11 +116,14 @@ After=enable-transparent-huge-pages.service
 
 [Service]
 Environment=GLIBC_TUNABLES=glibc.pthread.rseq=0
+LimitNOFILE=200000
+LimitNPROC=200000
+TasksMax=infinity
 EOF
 systemctl daemon-reload
 systemctl enable --now enable-transparent-huge-pages.service >/dev/null 2>&1
 systemctl start enable-transparent-huge-pages.service
-log "THP $(cat /sys/kernel/mm/transparent_hugepage/enabled), swappiness $(cat /proc/sys/vm/swappiness)"
+log "THP $(cat /sys/kernel/mm/transparent_hugepage/enabled), swappiness $(cat /proc/sys/vm/swappiness), pid_max $(cat /proc/sys/kernel/pid_max), max_map_count $(cat /proc/sys/vm/max_map_count)"
 
 # ---------- 4. Key Vault helpers (also used by bench-mongosh) ----------
 cat > /etc/mongo-bench.conf <<EOF
@@ -174,6 +187,7 @@ systemLog:
 net:
   port: 27017
   bindIp: 0.0.0.0
+  maxIncomingConnections: 120000
   tls:
     mode: requireTLS
     certificateKeyFile: /etc/mongod-tls.pem
@@ -225,6 +239,7 @@ for i in $(seq 1 120); do
   sleep 5
 done
 log "mongod answers on 27017 (TLS)"
+log "mongod limits: $(awk '/open files|processes/{print $1,$2,$3,$4,$5}' /proc/$(pidof mongod)/limits | tr '\n' ';')"
 
 # ---------- 8. replica set + admin user (node 1 only) ----------
 if [ "$IDX" -eq 1 ]; then

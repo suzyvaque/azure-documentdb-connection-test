@@ -45,10 +45,13 @@ public static class Program
           Use --deadline-kst none for runs that cross 23:30 KST.
           cseed [--mode seed|reset|verify]   20,000 x 48 KiB inputs + 20,000 x 512 B outputs, {ReqId:1} (bench_cap_in / bench_cap_out)
           cgate [--connections 1000] [--tasks 100]   go/no-go: TLS+auth, own connection per task and cleanup, reads, MatchedCount == 1 (exit 1 = stop)
-          ca  [--stages 5000,10000,20000,30000,40000,50000] [--max-total 50000] [--hold-sec 60] [--open-rate 200] [--sample-rate 20]
+          ca  [--stages 5000,10000,20000,30000,40000,50000] [--max-total 50000 (up to 100000)] [--hold-sec 60] [--open-rate 200] [--sample-rate 20]
               held connections, cumulative stages (rates are TOTAL across VMs); stops at the first invalid stage
-          cb  [--rates 135,270,540] [--step-sec 180] [--warmup-sec 60] [--gap-sec 60] [--calc-ms 200] [--repeat-best true]
-              task throughput, open loop; 1080 needs 3 VMs; the best valid step is repeated once
+          cb  [--mode a|b] [--rates 270,405,540,675] [--p99-limit-ms 1500] [--step-sec 240] [--warmup-sec 60] [--gap-sec 60] [--calc-ms 200] [--pool 256] [--repeat-best true]
+              task throughput, open loop. a = own connection per task, b = one pooled client per load VM. Stops at the first invalid stage,
+              repeats the last valid one; reports the DB ceiling candidate or "not confirmed" (judgment v2, docs\capbench-design.ko.md section 13)
+          cprof [--tasks 300] [--concurrency 8] [--calc-ms 200] [--variants v1-create,...] [--label local] [--out file.json] [--seed true]
+              client CPU per task, split by step (create, monitor, TLS+SCRAM, read, updates, calc, pooled); profiling only
         """;
 
     public static async Task<int> Main(string[] argv)
@@ -86,6 +89,7 @@ public static class Program
                 "cgate" => await Capacity.GateAsync(a),
                 "ca" => await Capacity.AAsync(a),
                 "cb" => await Capacity.BAsync(a),
+                "cprof" => await CapProfile.RunAsync(a),
                 "drop" => await DropAsync(a),
                 "colls" => await CollsAsync(a),
                 _ => Help(),

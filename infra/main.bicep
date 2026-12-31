@@ -55,6 +55,9 @@ param vmAdminUser string = 'reproadmin'
 param vmAdminPassword string
 param probeVmSize string = 'Standard_D4s_v5'
 param loadVmSize string = 'Standard_D16s_v5'
+@description('Disk controller of the load VMs: NVMe for NVMe-only AMD v6 sizes (e.g. Standard_F16as_v6).')
+@allowed([ 'SCSI', 'NVMe' ])
+param loadVmDiskController string = 'SCSI'
 @minValue(0)
 @maxValue(8)
 param loadVmCount int = 2
@@ -184,6 +187,7 @@ module vmLoad 'modules/vm.bicep' = [for i in range(1, loadVmCount): {
     vmName: 'vm-load-${padLeft(i, 2, '0')}'
     role: 'load'
     vmSize: loadVmSize
+    diskControllerType: loadVmDiskController
     subnetId: clientSubnetId
     adminUser: vmAdminUser
     adminPassword: vmAdminPassword

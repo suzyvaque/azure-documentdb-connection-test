@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using MongoDB.Bson;
 using Repro.Bench;
 using Repro.Common.Config;
@@ -139,5 +139,49 @@ public class BenchClientLimitChecks
     {
         Assert.Equal(10_000, Repro.Bench.Bench.WaitQueueFor(64, 0));
         Assert.True(Repro.Bench.Bench.WaitQueueFor(2048, 16_000) >= 16_000);
+    }
+    private static VmStage Vm(int vm, double achieved, double cpuAvg = 30, double cpuP95 = 50, double ports = 5, long errors = 0, double p99 = 800)
+        => new(vm, achieved, 100_000, errors, 0, 0, p99, cpuAvg, ports, cpuP95);
+
+    [Fact]
+    public void CapJudge_separates_load_generator_limits_from_stage_failures()
+    {
+        var ok = CapJudge.Judge([Vm(0, 270), Vm(1, 270)], 2, 540, double.NaN, 1500);
+        Assert.True(ok.Valid && ok.LoadGenValid && ok.Success);
+
+        // 1-second p95 of 90 % on one VM invalidates the load generator even with a low stage average; success is still judged.
+        var burst = CapJudge.Judge([Vm(0, 270, cpuAvg: 40, cpuP95: 90), Vm(1, 270)], 2, 540, double.NaN, 1500);
+        Assert.False(burst.LoadGenValid);
+        Assert.True(burst.Success);
+        Assert.False(burst.Valid);
+
+        // Errors at exactly 0.1 % and p99 above the fixed limit are stage failures, not load-generator limits.
+        var fail = CapJudge.Judge([Vm(0, 270, errors: 200, p99: 1501), Vm(1, 270)], 2, 540, double.NaN, 1500);
+        Assert.True(fail.LoadGenValid);
+        Assert.False(fail.Success);
+        Assert.Equal(2, fail.FailReasons!.Count);
+    }
+
+    [Fact]
+    public void CapJudge_ceiling_needs_a_valid_load_generator_at_the_failing_stage()
+    {
+        var pass = CapJudge.Judge([Vm(0, 540)], 1, 540, double.NaN, 1500);
+        var dbFail = CapJudge.Judge([Vm(0, 500)], 1, 540, double.NaN, 1500);
+        var genFail = CapJudge.Judge([Vm(0, 540, cpuAvg: 75)], 1, 540, double.NaN, 1500);
+
+        Assert.Equal(("db", 405, 540), Pick(CapJudge.Ceiling([(270, pass), (405, pass), (540, dbFail)])));
+        Assert.Equal(("unconfirmed:load-generator", 405, 540), Pick(CapJudge.Ceiling([(270, pass), (405, pass), (540, genFail)])));
+        Assert.Equal(("unconfirmed:all-passed", 540, 0), Pick(CapJudge.Ceiling([(405, pass), (540, pass)])));
+
+        static (string, int, int) Pick((string Kind, int Ceiling, int FirstInvalid, string Reason) c) => (c.Kind, c.Ceiling, c.FirstInvalid);
+    }
+
+    [Fact]
+    public void CapJudge_percentile_is_nearest_rank()
+    {
+        var v = Enumerable.Range(1, 20).Select(i => (double)i).Append(double.NaN);
+        Assert.Equal(19, CapJudge.Percentile(v, 95));
+        Assert.Equal(20, CapJudge.Percentile(v, 100));
+        Assert.True(double.IsNaN(CapJudge.Percentile([], 95)));
     }
 }

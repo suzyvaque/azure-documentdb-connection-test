@@ -17,6 +17,9 @@ param repoUrl string
 param repoBranch string
 param setupScriptUrl string
 param logDiskSizeGb int = 128
+@description('SCSI for Intel Dsv5; NVMe for AMD v6 sizes such as F16as_v6 (NVMe-only).')
+@allowed([ 'SCSI', 'NVMe' ])
+param diskControllerType string = 'SCSI'
 
 // Key Vault Secrets User (built-in)
 var kvSecretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
@@ -62,6 +65,7 @@ resource vm 'Microsoft.Compute/virtualMachines@2024-07-01' = {
       }
     }
     storageProfile: {
+      diskControllerType: diskControllerType
       imageReference: {
         publisher: 'MicrosoftWindowsServer'
         offer: 'WindowsServer'

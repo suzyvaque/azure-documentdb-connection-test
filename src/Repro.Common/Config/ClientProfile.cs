@@ -63,6 +63,13 @@ public sealed class ClientProfile
             if (CustomerMaxIdle is { } idle) s.MaxConnectionIdleTime = idle;
         }
 
+        if (Repro.Common.Probe.LocalCa.For(new MongoUrl(connectionString)) is { } localCa)
+        {
+            var ssl = s.SslSettings?.Clone() ?? new SslSettings();
+            ssl.ServerCertificateValidationCallback = localCa;
+            s.SslSettings = ssl;
+        }
+
         if (configureCluster is not null) s.ClusterConfigurator = configureCluster;
         return s;
     }

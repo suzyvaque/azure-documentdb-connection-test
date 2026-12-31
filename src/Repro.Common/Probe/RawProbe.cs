@@ -210,6 +210,9 @@ public sealed class RawProbe
         }
     }
 
+    /// <summary>SCRAM-SHA-256 iteration count announced by the server in the last authentication (0 = none yet). The client runs PBKDF2 with it once per new authenticator.</summary>
+    public int ScramIterations { get; private set; }
+
     private async Task AuthenticateAsync(Stream s, CancellationToken ct)
     {
         var nonce = Scram.NewNonce();
@@ -226,6 +229,7 @@ public sealed class RawProbe
         EnsureOk(start, "saslStart");
 
         var serverFirst = Encoding.UTF8.GetString(start["payload"].AsBsonBinaryData.Bytes);
+        if (Scram.Parse(serverFirst).TryGetValue("i", out var iter) && int.TryParse(iter, out var n)) ScramIterations = n;
         var (clientFinal, expectedSig) = Scram.ClientFinal(bare, serverFirst, _password, nonce);
         var conversationId = start["conversationId"];
 
